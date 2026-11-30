@@ -10,10 +10,23 @@ A district student information system: the **district office** owns the school y
 | Site admin | Terms for this school, students, staff, courses, and attendance (CSV for this school only), enrollment, teacher permissions |
 | Teacher | Grade assigned courses, print report cards |
 
-## Run locally
+## Local development
+
+### Quick start
 
 ```bash
+# 1. Clone the repository
+git clone <repo-url>
+cd northside-sis
+
+# 2. Copy environment template and configure it
+cp .env.example .env.local
+# Edit .env.local with your preferred development mode (see below)
+
+# 3. Install dependencies
 pnpm install
+
+# 4. Start the development server
 pnpm dev
 ```
 
@@ -21,13 +34,28 @@ Opens at [http://127.0.0.1:43147](http://127.0.0.1:43147).
 
 ### Development modes
 
-The app supports two modes:
+Choose one of two modes for local development:
 
-1. **Demo mode** (local development only): Uses a local file store (`.data/store.json`) with seeded Northside Unified data. Set `ENABLE_DEMO_MODE=true` in `.env.local`. This mode is **automatically blocked** in production (`NODE_ENV=production`).
+#### Option 1: Demo mode (seeded data, no backend setup)
 
-2. **Supabase mode** (development and production): Requires `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` in your `.env.local` or production environment. See "Supabase (optional)" section below for setup.
+Best for: exploring features, UI development, quick testing
 
-**Demo mode credentials** (only when `ENABLE_DEMO_MODE=true`):
+```bash
+# In .env.local:
+ENABLE_DEMO_MODE=true
+```
+
+This uses a local file store (`.data/store.json`) with seeded Northside Unified demo data. Demo mode is **automatically blocked in production**.
+
+**Demo logins** (when `ENABLE_DEMO_MODE=true`):
+
+| Email | Password | Role |
+| --- | --- | --- |
+| `demo@studentreportcards.com` | `demo` | System admin (Demo Academy) |
+| `admin@demo.academy` | `demo` | System admin (Demo Academy) |
+| `teacher@demo.academy` | `demo` | Teacher (Demo Academy) |
+
+**Legacy demo accounts (Northside Unified):**
 
 | Email | Password | Role |
 | --- | --- | --- |
@@ -36,6 +64,41 @@ The app supports two modes:
 | `priya.shah@maple.northside.edu` | `demo` | Homeroom teacher, Kindergarten and Grade 3, Maple |
 | `jordan.lee@maple.northside.edu` | `demo` | Specialist teacher (PE, art, specials), Maple |
 | `lena.cho@cedar.northside.edu` | `demo` | Site admin, Cedar Ridge K–8 |
+
+#### Option 2: Supabase mode (production backend)
+
+Best for: testing real data flows, catching production bugs locally, pre-deployment validation
+
+```bash
+# In .env.local:
+ENABLE_DEMO_MODE=false  # or omit this line
+NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your_anon_key_here
+SUPABASE_SERVICE_ROLE_KEY=your_service_role_key_here  # optional, for staff CSV imports
+```
+
+**Get Supabase credentials:**
+
+1. **From Supabase dashboard**: Go to your project → Settings → API
+2. **From Vercel** (if already deployed): `vercel env pull .env.local`
+
+**When to use this mode:**
+- Testing changes against the real production backend (studentreportcards.com data)
+- Validating fixes before deployment
+- Reproducing production-only bugs locally
+
+This is the **recommended mode** when Supabase is already set up, so bugs surface locally instead of only on the live site.
+
+### Testing changes
+
+Every pull request automatically gets a **Vercel preview deployment** with a unique URL. Test your changes on the preview deployment before merging to `main`:
+
+1. Push your branch and open a pull request
+2. Wait for the Vercel bot to comment with the preview URL
+3. Click the preview URL to test your changes in a production-like environment
+4. Verify the changes work as expected before merging
+
+Preview deployments use the same Supabase backend as production (studentreportcards.com), so you're testing against real data.
 
 ## Supabase production setup
 

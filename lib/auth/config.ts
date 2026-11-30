@@ -16,12 +16,12 @@ export function isProduction() {
 export function assertDemoModeAllowed() {
   if (isProduction()) {
     throw new Error(
-      "Demo mode is disabled in production. Configure Supabase environment variables to use real authentication and data storage.",
+      "Demo mode is disabled in production. Configure Supabase environment variables (NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY) to use real authentication and data storage.",
     );
   }
   if (!isDemoModeEnabled()) {
     throw new Error(
-      "Demo mode is disabled. Set ENABLE_DEMO_MODE=true in your .env.local file to use the local file store, or configure Supabase environment variables for production use.",
+      "Demo mode is disabled. To use the local file store with seeded demo data, set ENABLE_DEMO_MODE=true in your .env.local file. For production-like development, configure Supabase environment variables (NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY) instead.",
     );
   }
 }
