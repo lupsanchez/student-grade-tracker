@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth/session";
 import { assertDemoModeAllowed, isSupabaseConfigured } from "@/lib/auth/config";
+import { createServerSupabase } from "@/lib/supabase/server";
 import {
   assertDistrict,
   assertSiteAdmin,
@@ -136,6 +137,27 @@ export async function listSites() {
 export async function getSite(siteId: string) {
   const user = await requireUser();
   assertSiteView(user, siteId);
+  
+  if (isSupabaseConfigured()) {
+    const supabase = await createServerSupabase();
+    const { data: site, error } = await supabase
+      .from("sites")
+      .select("*")
+      .eq("id", siteId)
+      .maybeSingle();
+    
+    if (error) throw new Error(`Failed to load site: ${error.message}`);
+    if (!site) throw new Error("School not found.");
+    
+    return {
+      id: site.id,
+      name: site.name,
+      code: site.code,
+      address: site.address,
+      createdAt: site.created_at,
+    };
+  }
+  
   const site = loadState().sites.find((s) => s.id === siteId);
   if (!site) throw new Error("School not found.");
   return site;
@@ -182,11 +204,51 @@ export async function updateSite(
 
 export async function listYears() {
   await requireUser();
+  
+  if (isSupabaseConfigured()) {
+    const supabase = await createServerSupabase();
+    const { data, error } = await supabase
+      .from("academic_years")
+      .select("*")
+      .order("start_date", { ascending: false });
+    
+    if (error) throw new Error(`Failed to load academic years: ${error.message}`);
+    
+    return (data || []).map((row: any) => ({
+      id: row.id,
+      name: row.name,
+      startDate: row.start_date,
+      endDate: row.end_date,
+    }));
+  }
+  
   return loadState().years.slice().sort((a, b) => b.startDate.localeCompare(a.startDate));
 }
 
 export async function getYear(yearId: string) {
   await requireUser();
+  
+  if (isSupabaseConfigured()) {
+    const supabase = await createServerSupabase();
+    const { data: yearRow, error } = await supabase
+      .from("academic_years")
+      .select("*")
+      .eq("id", yearId)
+      .maybeSingle();
+    
+    if (error) throw new Error(`Failed to load academic year: ${error.message}`);
+    if (!yearRow) throw new Error("School year not found.");
+    
+    const year: AcademicYear = {
+      id: yearRow.id,
+      name: yearRow.name,
+      startDate: yearRow.start_date,
+      endDate: yearRow.end_date,
+    };
+    
+    return { year, terms: [] };
+  }
+  
   const state = loadState();
   const year = state.years.find((y) => y.id === yearId);
   if (!year) throw new Error("School year not found.");
@@ -196,6 +258,62 @@ export async function getYear(yearId: string) {
 export async function listYearSiteCalendars(yearId: string) {
   const user = await requireUser();
   assertDistrict(user);
+  
+  if (isSupabaseConfigured()) {
+    const supabase = await createServerSupabase();
+    
+    const { data: yearRow, error: yearError } = await supabase
+      .from("academic_years")
+      .select("*")
+      .eq("id", yearId)
+      .maybeSingle();
+    
+    if (yearError) throw new Error(`Failed to load academic year: ${yearError.message}`);
+    if (!yearRow) throw new Error("School year not found.");
+    
+    const { data: sites, error: sitesError } = await supabase
+      .from("sites")
+      .select("*")
+      .order("name", { ascending: true });
+    
+    if (sitesError) throw new Error(`Failed to load sites: ${sitesError.message}`);
+    
+    const { data: allTerms, error: termsError } = await supabase
+      .from("terms")
+      .select("*")
+      .eq("academic_year_id", yearId)
+      .order("sort_order", { ascending: true });
+    
+    if (termsError) throw new Error(`Failed to load terms: ${termsError.message}`);
+    
+    return (sites || []).map((siteRow: any) => {
+      const siteTerms = (allTerms || []).filter((t: any) => t.site_id === siteRow.id);
+      const termCount = siteTerms.length;
+      const structure: TermStructure | null = termCount === 0 ? null : (termCount <= 2 ? "semester" : termCount >= 4 ? "quarter" : "trimester");
+      
+      return {
+        site: {
+          id: siteRow.id,
+          name: siteRow.name,
+          code: siteRow.code,
+          address: siteRow.address,
+          createdAt: siteRow.created_at,
+        },
+        terms: siteTerms.map((t: any) => ({
+          id: t.id,
+          academicYearId: t.academic_year_id,
+          siteId: t.site_id,
+          sortOrder: t.sort_order,
+          nameEn: t.name_en,
+          nameEs: t.name_es,
+          startDate: t.start_date,
+          endDate: t.end_date,
+        })),
+        termStructure: structure,
+      };
+    });
+  }
+  
   const state = loadState();
   const year = state.years.find((y) => y.id === yearId);
   if (!year) throw new Error("School year not found.");
@@ -212,6 +330,52 @@ export async function listYearSiteCalendars(yearId: string) {
 export async function listSiteYears(siteId: string) {
   const user = await requireUser();
   assertSiteView(user, siteId);
+  
+  if (isSupabaseConfigured()) {
+    const supabase = await createServerSupabase();
+    
+    const { data: years, error: yearsError } = await supabase
+      .from("academic_years")
+      .select("*")
+      .order("start_date", { ascending: false });
+    
+    if (yearsError) throw new Error(`Failed to load academic years: ${yearsError.message}`);
+    
+    const { data: allTerms, error: termsError } = await supabase
+      .from("terms")
+      .select("*")
+      .eq("site_id", siteId)
+      .order("sort_order", { ascending: true });
+    
+    if (termsError) throw new Error(`Failed to load terms: ${termsError.message}`);
+    
+    return (years || []).map((yearRow: any) => {
+      const yearTerms = (allTerms || []).filter((t: any) => t.academic_year_id === yearRow.id);
+      const termCount = yearTerms.length;
+      const structure: TermStructure | null = termCount === 0 ? null : (termCount <= 2 ? "semester" : termCount >= 4 ? "quarter" : "trimester");
+      
+      return {
+        year: {
+          id: yearRow.id,
+          name: yearRow.name,
+          startDate: yearRow.start_date,
+          endDate: yearRow.end_date,
+        },
+        terms: yearTerms.map((t: any) => ({
+          id: t.id,
+          academicYearId: t.academic_year_id,
+          siteId: t.site_id,
+          sortOrder: t.sort_order,
+          nameEn: t.name_en,
+          nameEs: t.name_es,
+          startDate: t.start_date,
+          endDate: t.end_date,
+        })),
+        termStructure: structure,
+      };
+    });
+  }
+  
   const state = loadState();
   return state.years
     .slice()
@@ -229,6 +393,53 @@ export async function listSiteYears(siteId: string) {
 export async function getSiteYear(siteId: string, yearId: string) {
   const user = await requireUser();
   assertSiteView(user, siteId);
+  
+  if (isSupabaseConfigured()) {
+    const supabase = await createServerSupabase();
+    
+    const { data: yearRow, error: yearError } = await supabase
+      .from("academic_years")
+      .select("*")
+      .eq("id", yearId)
+      .maybeSingle();
+    
+    if (yearError) throw new Error(`Failed to load academic year: ${yearError.message}`);
+    if (!yearRow) throw new Error("School year not found.");
+    
+    const { data: siteTerms, error: termsError } = await supabase
+      .from("terms")
+      .select("*")
+      .eq("site_id", siteId)
+      .eq("academic_year_id", yearId)
+      .order("sort_order", { ascending: true });
+    
+    if (termsError) throw new Error(`Failed to load terms: ${termsError.message}`);
+    
+    const termCount = (siteTerms || []).length;
+    const structure: TermStructure | null = termCount === 0 ? null : (termCount <= 2 ? "semester" : termCount >= 4 ? "quarter" : "trimester");
+    
+    return {
+      year: {
+        id: yearRow.id,
+        name: yearRow.name,
+        startDate: yearRow.start_date,
+        endDate: yearRow.end_date,
+      },
+      terms: (siteTerms || []).map((t: any) => ({
+        id: t.id,
+        academicYearId: t.academic_year_id,
+        siteId: t.site_id,
+        sortOrder: t.sort_order,
+        nameEn: t.name_en,
+        nameEs: t.name_es,
+        startDate: t.start_date,
+        endDate: t.end_date,
+      })),
+      termStructure: structure,
+      canEdit: canImportAttendance(user, siteId),
+    };
+  }
+  
   const state = loadState();
   const year = state.years.find((y) => y.id === yearId);
   if (!year) throw new Error("School year not found.");
@@ -330,6 +541,25 @@ function termIdsHaveMarks(state: StoreState, termIds: string[]) {
 
 export async function listGradeLevels() {
   await requireUser();
+  
+  if (isSupabaseConfigured()) {
+    const supabase = await createServerSupabase();
+    const { data, error } = await supabase
+      .from("grade_levels")
+      .select("*")
+      .order("sort_order", { ascending: true });
+    
+    if (error) throw new Error(`Failed to load grade levels: ${error.message}`);
+    
+    return (data || []).map((row: any) => ({
+      id: row.id,
+      code: row.code,
+      nameEn: row.name_en,
+      nameEs: row.name_es,
+      sortOrder: row.sort_order,
+    }));
+  }
+  
   return loadState()
     .gradeLevels.slice()
     .sort((a, b) => a.sortOrder - b.sortOrder);
@@ -337,6 +567,39 @@ export async function listGradeLevels() {
 
 export async function listScales() {
   await requireUser();
+  
+  if (isSupabaseConfigured()) {
+    const supabase = await createServerSupabase();
+    const { data: scales, error: scalesError } = await supabase
+      .from("grade_scales")
+      .select("*");
+    
+    if (scalesError) throw new Error(`Failed to load grade scales: ${scalesError.message}`);
+    
+    const { data: allMarks, error: marksError } = await supabase
+      .from("grade_scale_marks")
+      .select("*")
+      .order("sort_order", { ascending: true });
+    
+    if (marksError) throw new Error(`Failed to load grade scale marks: ${marksError.message}`);
+    
+    return (scales || []).map((scale: any) => ({
+      id: scale.id,
+      name: scale.name,
+      marks: (allMarks || [])
+        .filter((m: any) => m.scale_id === scale.id)
+        .map((m: any) => ({
+          id: m.id,
+          scaleId: m.scale_id,
+          code: m.code,
+          labelEn: m.label_en,
+          labelEs: m.label_es,
+          sortOrder: m.sort_order,
+          isPassing: m.is_passing,
+        })),
+    }));
+  }
+  
   const state = loadState();
   return state.scales.map((scale) => ({
     ...scale,

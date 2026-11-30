@@ -408,7 +408,7 @@ export async function importCoursesCsv(csv: string, lockedSiteId?: string) {
     const sites = await getSites();
     const years = await getYears();
     const gradeLevels = await getGradeLevels();
-    const state = loadState();
+    const supabase = await createServerSupabase();
     
     for (let index = 0; index < rows.length; index++) {
       const row = rows[index];
@@ -440,8 +440,24 @@ export async function importCoursesCsv(csv: string, lockedSiteId?: string) {
         result.skipped++;
         continue;
       }
-      const structure = siteTermStructure(state, site.id, year.id);
-      if (!structure) {
+      
+      const { data: siteTerms, error: termsError } = await supabase
+        .from("terms")
+        .select("*")
+        .eq("site_id", site.id)
+        .eq("academic_year_id", year.id)
+        .order("sort_order", { ascending: true });
+      
+      if (termsError) {
+        result.errors.push({
+          row: rowNo,
+          message: `Failed to load terms: ${termsError.message}`,
+        });
+        result.skipped++;
+        continue;
+      }
+      
+      if (!siteTerms || siteTerms.length === 0) {
         result.errors.push({
           row: rowNo,
           message: `Set terms for ${site.code} in ${year.name} before importing courses.`,
@@ -449,8 +465,41 @@ export async function importCoursesCsv(csv: string, lockedSiteId?: string) {
         result.skipped++;
         continue;
       }
-      const template = findTemplateForGrade(state, year.id, grade.id, structure);
-      if (!template) {
+      
+      const termCount = siteTerms.length;
+      const structure = termCount <= 2 ? "semester" : termCount >= 4 ? "quarter" : "trimester";
+      
+      const { data: templates, error: templatesError } = await supabase
+        .from("report_card_templates")
+        .select(`
+          *,
+          template_grade_levels!inner (
+            grade_level_id
+          )
+        `)
+        .eq("academic_year_id", year.id)
+        .eq("status", "published")
+        .eq("template_grade_levels.grade_level_id", grade.id);
+      
+      if (templatesError) {
+        result.errors.push({
+          row: rowNo,
+          message: `Failed to load templates: ${templatesError.message}`,
+        });
+        result.skipped++;
+        continue;
+      }
+      
+      const matchingTemplate = (templates || [])
+        .filter((t: any) => (t.term_structure ?? structure) === structure)
+        .sort((a: any, b: any) => {
+          if (a.locale === b.locale) return 0;
+          if (a.locale === "en") return -1;
+          if (b.locale === "en") return 1;
+          return a.locale.localeCompare(b.locale);
+        })[0];
+      
+      if (!matchingTemplate) {
         result.errors.push({
           row: rowNo,
           message: `No published ${structure} report card for ${grade.nameEn} in ${year.name}.`,
@@ -459,7 +508,6 @@ export async function importCoursesCsv(csv: string, lockedSiteId?: string) {
         continue;
       }
       
-      const supabase = await createServerSupabase();
       const { data: existing } = await supabase
         .from("courses")
         .select("*")
@@ -473,7 +521,7 @@ export async function importCoursesCsv(csv: string, lockedSiteId?: string) {
         if (existing) {
           await updateCourseSupabase(existing.id, {
             gradeLevelId: grade.id,
-            templateId: template.id,
+            templateId: matchingTemplate.id,
           });
           courseId = existing.id;
           result.updated++;
@@ -482,7 +530,7 @@ export async function importCoursesCsv(csv: string, lockedSiteId?: string) {
             name,
             academicYearId: year.id,
             gradeLevelId: grade.id,
-            templateId: template.id,
+            templateId: matchingTemplate.id,
           });
           courseId = course.id;
           result.created++;
@@ -1124,7 +1172,6 @@ export async function importGradesCsv(csv: string, lockedSiteId?: string) {
     const sites = await getSites();
     const years = await getYears();
     const supabase = await createServerSupabase();
-    const state = loadState();
     
     for (let index = 0; index < rows.length; index++) {
       const row = rows[index];
@@ -1210,26 +1257,39 @@ export async function importGradesCsv(csv: string, lockedSiteId?: string) {
         continue;
       }
       
-      const term = findTerm(state, site.id, year.id, termRaw);
-      if (!term) {
+      const { data: siteTerms, error: termsError } = await supabase
+        .from("terms")
+        .select("*")
+        .eq("site_id", site.id)
+        .eq("academic_year_id", year.id)
+        .order("sort_order", { ascending: true });
+      
+      if (termsError) {
         result.errors.push({
           row: rowNo,
-          message: `Term "${termRaw}" not found for ${site.code} in ${year.name}.`,
+          message: `Failed to load terms: ${termsError.message}`,
         });
         result.skipped++;
         continue;
       }
       
-      const { data: termDb } = await supabase
-        .from("terms")
-        .select("*")
-        .eq("id", term.id)
-        .maybeSingle();
+      const termValue = termRaw.trim().toLowerCase();
+      let termDb = (siteTerms || []).find(
+        (t: any) => t.name_en.toLowerCase() === termValue || t.name_es.toLowerCase() === termValue
+      );
+      
+      if (!termDb) {
+        const digits = termValue.match(/(\d+)/);
+        if (digits) {
+          const n = Number(digits[1]);
+          termDb = (siteTerms || []).find((t: any) => t.sort_order === n);
+        }
+      }
       
       if (!termDb) {
         result.errors.push({
           row: rowNo,
-          message: `Term "${termRaw}" not found in database.`,
+          message: `Term "${termRaw}" not found for ${site.code} in ${year.name}.`,
         });
         result.skipped++;
         continue;
