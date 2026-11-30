@@ -16,8 +16,8 @@ A district student information system: the **district office** owns the school y
 
 ```bash
 # 1. Clone the repository
-git clone <repo-url>
-cd northside-sis
+git clone https://github.com/lupsanchez/student-grade-tracker.git
+cd student-grade-tracker
 
 # 2. Copy environment template and configure it
 cp .env.example .env.local
@@ -51,14 +51,6 @@ This uses a local file store (`.data/store.json`) with seeded Northside Unified 
 
 | Email | Password | Role |
 | --- | --- | --- |
-| `demo@studentreportcards.com` | `demo` | System admin (Demo Academy) |
-| `admin@demo.academy` | `demo` | System admin (Demo Academy) |
-| `teacher@demo.academy` | `demo` | Teacher (Demo Academy) |
-
-**Legacy demo accounts (Northside Unified):**
-
-| Email | Password | Role |
-| --- | --- | --- |
 | `elena.voss@northside.edu` | `demo` | System admin |
 | `marco.santos@maple.northside.edu` | `demo` | Site admin, Maple Elementary |
 | `priya.shah@maple.northside.edu` | `demo` | Homeroom teacher, Kindergarten and Grade 3, Maple |
@@ -89,6 +81,12 @@ SUPABASE_SERVICE_ROLE_KEY=your_service_role_key_here  # optional, for staff CSV 
 
 This is the **recommended mode** when Supabase is already set up, so bugs surface locally instead of only on the live site.
 
+**Available accounts:**
+
+The seeded Demo Academy accounts (`demo@studentreportcards.com` admin, `teacher@demo.academy` teacher) can be used for testing. Contact the team for login credentials.
+
+⚠️ **Important:** There is currently only one Supabase project shared between local development, preview deployments, and production (studentreportcards.com). This means local Supabase mode and preview deployments **read and WRITE the live production database**. Use only the **Demo Academy** site for testing. Consider setting up a separate Supabase dev project or database branch for safer local development.
+
 ### Testing changes
 
 Every pull request automatically gets a **Vercel preview deployment** with a unique URL. Test your changes on the preview deployment before merging to `main`:
@@ -98,7 +96,7 @@ Every pull request automatically gets a **Vercel preview deployment** with a uni
 3. Click the preview URL to test your changes in a production-like environment
 4. Verify the changes work as expected before merging
 
-Preview deployments use the same Supabase backend as production (studentreportcards.com), so you're testing against real data.
+⚠️ **Important:** Preview deployments use the same Supabase backend as production (studentreportcards.com). This means your testing **reads and WRITES the live production database**. Use only the **Demo Academy** site for testing to avoid affecting real school data. Consider setting up a separate Supabase dev project or database branch for safer testing.
 
 ## Supabase production setup
 
