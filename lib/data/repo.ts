@@ -1736,7 +1736,7 @@ export async function resolvePrintTemplate(courseId: string, printTemplateId?: s
   return documents.find((t) => t.id === course.templateId) ?? documents[0] ?? course.template;
 }
 
-function courseForPrintDocument(
+export function courseForPrintDocument(
   course: Awaited<ReturnType<typeof getCourse>>,
   document: NonNullable<ReturnType<typeof hydrateTemplate>>,
   grades: Grade[],

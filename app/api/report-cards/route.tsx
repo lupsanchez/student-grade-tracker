@@ -2,9 +2,9 @@ import { renderToBuffer } from "@react-pdf/renderer";
 import {
   getGradebook,
   getPrintCards,
-  getReportCard,
   listPrintDocuments,
   resolvePrintTemplate,
+  courseForPrintDocument,
 } from "@/lib/data/repo";
 import { hasHtmlTemplate } from "@/lib/data/template-doc";
 import {
@@ -73,33 +73,32 @@ export async function GET(request: Request) {
       });
     }
 
-    const cards: ReportCardInput[] = [];
-    if (studentId) {
-      cards.push(
-        await getReportCard({
-          courseId,
-          studentId,
-          termId,
-          locale,
-          printTemplateId: document.id,
-        }),
-      );
-    } else {
-      if (!preview.canPrint) {
-        return new Response("You cannot print this class.", { status: 403 });
-      }
-      for (const enrollment of preview.course.enrollments) {
-        cards.push(
-          await getReportCard({
-            courseId,
-            studentId: enrollment.studentId,
-            termId,
-            locale,
-            printTemplateId: document.id,
-          }),
-        );
-      }
+    if (!preview.canPrint) {
+      return new Response("You cannot print this class.", { status: 403 });
     }
+    
+    const { cards: printCards } = await getPrintCards({
+      courseId,
+      termId,
+      studentId,
+      locale,
+      printTemplateId: document.id,
+    });
+    
+    const cards: ReportCardInput[] = printCards.map((card) => {
+      const printed = courseForPrintDocument(
+        card.course,
+        document,
+        card.grades,
+      );
+      return {
+        locale: printed.locale,
+        course: printed.course,
+        term: card.term,
+        student: card.student,
+        grades: printed.grades,
+      };
+    });
 
     if (cards.length === 0) {
       return new Response("No students to print.", { status: 400 });

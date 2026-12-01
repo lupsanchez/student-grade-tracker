@@ -166,32 +166,102 @@ export async function addStaffSupabase(
     .eq("email", email)
     .maybeSingle();
 
+  let authResult: AuthUserResult;
+
   if (!profile) {
-    const authResult = await ensureAuthUser(email, input.fullName.trim());
+    authResult = await ensureAuthUser(email, input.fullName.trim());
     
     if (!authResult.success) {
       throw new Error(`Failed to create auth user: ${authResult.reason}`);
     }
     
-    for (let attempt = 0; attempt < 10; attempt++) {
-      await new Promise(resolve => setTimeout(resolve, 200));
-      const { data: newProfile } = await supabase
+    const userId = authResult.userId;
+    
+    const { data: existing } = await supabase
+      .from("site_memberships")
+      .select("*")
+      .eq("profile_id", userId)
+      .eq("site_id", siteId)
+      .maybeSingle();
+
+    if (existing) {
+      const { data: updated, error: updateError } = await supabase
+        .from("site_memberships")
+        .update({ role: input.role })
+        .eq("id", existing.id)
+        .select()
+        .single();
+
+      if (updateError) throw new Error(`Failed to update membership: ${updateError.message}`);
+
+      const { data: fetchedProfile } = await supabase
         .from("profiles")
         .select("*")
-        .eq("email", email)
-        .maybeSingle();
-      
-      if (newProfile) {
-        profile = newProfile;
-        break;
-      }
+        .eq("id", userId)
+        .single();
+
+      return {
+        id: updated.id,
+        profileId: updated.profile_id,
+        siteId: updated.site_id,
+        role: updated.role as SiteRole,
+        profile: fetchedProfile ? {
+          id: fetchedProfile.id,
+          email: fetchedProfile.email,
+          fullName: fetchedProfile.full_name,
+          isSystemAdmin: fetchedProfile.is_system_admin,
+        } : {
+          id: userId,
+          email: email,
+          fullName: input.fullName.trim(),
+          isSystemAdmin: false,
+        },
+        authResult,
+      };
     }
-    
-    if (!profile) {
-      throw new Error("Profile was not created by trigger. Check database triggers.");
-    }
+
+    const { data: membership, error: membershipError } = await supabase
+      .from("site_memberships")
+      .insert({
+        profile_id: userId,
+        site_id: siteId,
+        role: input.role,
+      })
+      .select()
+      .single();
+
+    if (membershipError) throw new Error(`Failed to create membership: ${membershipError.message}`);
+
+    const { data: fetchedProfile } = await supabase
+      .from("profiles")
+      .select("*")
+      .eq("id", userId)
+      .single();
+
+    return {
+      id: membership.id,
+      profileId: membership.profile_id,
+      siteId: membership.site_id,
+      role: membership.role as SiteRole,
+      profile: fetchedProfile ? {
+        id: fetchedProfile.id,
+        email: fetchedProfile.email,
+        fullName: fetchedProfile.full_name,
+        isSystemAdmin: fetchedProfile.is_system_admin,
+      } : {
+        id: userId,
+        email: email,
+        fullName: input.fullName.trim(),
+        isSystemAdmin: false,
+      },
+      authResult,
+    };
   } else {
-    await ensureAuthUser(email, input.fullName.trim(), profile.id);
+    authResult = await ensureAuthUser(email, input.fullName.trim(), profile.id);
+    
+    if (!authResult.success) {
+      throw new Error(`Failed to verify auth user: ${authResult.reason}`);
+    }
   }
 
   const { data: existing } = await supabase
@@ -222,7 +292,7 @@ export async function addStaffSupabase(
         fullName: profile.full_name,
         isSystemAdmin: profile.is_system_admin,
       },
-      authResult: { success: true, action: "skipped" },
+      authResult,
     };
   }
 
@@ -249,7 +319,7 @@ export async function addStaffSupabase(
       fullName: profile.full_name,
       isSystemAdmin: profile.is_system_admin,
     },
-    authResult: { success: true, action: "invited" },
+    authResult,
   };
 }
 
@@ -556,6 +626,7 @@ export async function listGradesSupabase(
       .from("grades")
       .select("*")
       .in("enrollment_id", enrollmentIds)
+      .order("id")
       .range(offset, offset + pageSize - 1);
 
     if (termId) {
@@ -855,9 +926,23 @@ export async function moveSectionSupabase(sectionId: string, direction: "up" | "
     .from("template_sections")
     .select("id, sort_order")
     .eq("template_id", section.template_id)
-    .order("sort_order");
+    .order("sort_order", { ascending: true });
   
   if (siblingsError) throw new Error(`Failed to find siblings: ${siblingsError.message}`);
+  
+  const hasDuplicates = siblings.some((s, i) => i > 0 && s.sort_order === siblings[i - 1].sort_order);
+  
+  if (hasDuplicates) {
+    for (let i = 0; i < siblings.length; i++) {
+      const { error } = await supabase
+        .from("template_sections")
+        .update({ sort_order: i + 1 })
+        .eq("id", siblings[i].id);
+      
+      if (error) throw new Error(`Failed to renumber section: ${error.message}`);
+      siblings[i].sort_order = i + 1;
+    }
+  }
   
   const index = siblings.findIndex((s) => s.id === sectionId);
   const swapIndex = direction === "up" ? index - 1 : index + 1;
@@ -865,7 +950,7 @@ export async function moveSectionSupabase(sectionId: string, direction: "up" | "
   if (swapIndex < 0 || swapIndex >= siblings.length) return;
   
   const swapWith = siblings[swapIndex];
-  const tempSort = section.sort_order;
+  const tempSort = siblings[index].sort_order;
   
   const [result1, result2] = await Promise.all([
     supabase.from("template_sections").update({ sort_order: swapWith.sort_order }).eq("id", sectionId),
@@ -982,9 +1067,23 @@ export async function moveItemSupabase(itemId: string, direction: "up" | "down")
     .from("template_items")
     .select("id, sort_order")
     .eq("section_id", item.section_id)
-    .order("sort_order");
+    .order("sort_order", { ascending: true });
   
   if (siblingsError) throw new Error(`Failed to find siblings: ${siblingsError.message}`);
+  
+  const hasDuplicates = siblings.some((s, i) => i > 0 && s.sort_order === siblings[i - 1].sort_order);
+  
+  if (hasDuplicates) {
+    for (let i = 0; i < siblings.length; i++) {
+      const { error } = await supabase
+        .from("template_items")
+        .update({ sort_order: i + 1 })
+        .eq("id", siblings[i].id);
+      
+      if (error) throw new Error(`Failed to renumber item: ${error.message}`);
+      siblings[i].sort_order = i + 1;
+    }
+  }
   
   const index = siblings.findIndex((s) => s.id === itemId);
   const swapIndex = direction === "up" ? index - 1 : index + 1;
@@ -992,7 +1091,7 @@ export async function moveItemSupabase(itemId: string, direction: "up" | "down")
   if (swapIndex < 0 || swapIndex >= siblings.length) return;
   
   const swapWith = siblings[swapIndex];
-  const tempSort = item.sort_order;
+  const tempSort = siblings[index].sort_order;
   
   const [result1, result2] = await Promise.all([
     supabase.from("template_items").update({ sort_order: swapWith.sort_order }).eq("id", itemId),
@@ -1481,18 +1580,17 @@ export async function getSiteSupabase(siteId: string): Promise<import("@/lib/typ
 async function paginatedFetch<T>(
   supabase: Awaited<ReturnType<typeof createServerSupabase>>,
   table: string,
-  orderBy?: string,
 ): Promise<T[]> {
   const pageSize = 1000;
   let offset = 0;
   const allData: T[] = [];
   
   while (true) {
-    let query = supabase.from(table).select("*").range(offset, offset + pageSize - 1);
-    if (orderBy) {
-      query = query.order(orderBy);
-    }
-    const { data, error } = await query;
+    const { data, error } = await supabase
+      .from(table)
+      .select("*")
+      .order("id")
+      .range(offset, offset + pageSize - 1);
     
     if (error) throw new Error(`Failed to load ${table}: ${error.message}`);
     if (!data || data.length === 0) break;

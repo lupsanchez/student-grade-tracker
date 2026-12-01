@@ -794,8 +794,8 @@ export async function importTemplateItemsCsv(templateId: string, csv: string) {
   const { rows } = parseCsv(csv);
   
   if (isSupabaseConfigured()) {
-    const { loadStateFromSupabase, addSectionSupabase, updateSectionSupabase, addItemSupabase, updateItemSupabase } = await import("@/lib/data/supabase-repo");
-    let state = await loadStateFromSupabase();
+    const { loadStateFromSupabase, addSectionSupabase, addItemSupabase, updateItemSupabase } = await import("@/lib/data/supabase-repo");
+    const state = await loadStateFromSupabase();
     const result = emptyResult();
     const template = state.templates.find((t) => t.id === templateId);
     if (!template) {
@@ -828,7 +828,6 @@ export async function importTemplateItemsCsv(templateId: string, csv: string) {
       const maxCharsRaw = csvCell(row, "char", "max_chars", "max_characters");
       const maxChars = itemType === "comment" ? (maxCharsRaw ? Number(maxCharsRaw) || 500 : 500) : undefined;
       
-      state = await loadStateFromSupabase();
       const sectionIds = new Set(state.sections.filter((s) => s.templateId === templateId).map((s) => s.id));
       let existing = printCode
         ? state.items.find((item) => sectionIds.has(item.sectionId) && printCodesMatch(item.printCode, printCode))
@@ -860,20 +859,45 @@ export async function importTemplateItemsCsv(templateId: string, csv: string) {
             printCode: printCode || existing.printCode,
             gradeScaleId: existing.gradeScaleId,
           });
+          existing.titleEn = titleEn;
+          existing.titleEs = titleEs || existing.titleEs;
+          existing.itemType = itemType;
+          existing.maxChars = itemType === "comment" ? maxChars || 500 : undefined;
+          if (printCode) existing.printCode = printCode;
           result.updated++;
         } else {
           if (!section) {
-            section = await addSectionSupabase(templateId, {
+            const newSection = await addSectionSupabase(templateId, {
               titleEn: sectionEn,
               titleEs: sectionEs,
             });
+            section = {
+              id: newSection.id,
+              templateId: newSection.templateId,
+              sortOrder: newSection.sortOrder,
+              titleEn: newSection.titleEn,
+              titleEs: newSection.titleEs,
+              gradedBy: newSection.gradedBy,
+            };
+            state.sections.push(section);
           }
-          await addItemSupabase(section.id, {
+          const newItem = await addItemSupabase(section.id, {
             titleEn,
             titleEs,
             itemType,
             maxChars,
             printCode,
+          });
+          state.items.push({
+            id: newItem.id,
+            sectionId: newItem.sectionId,
+            sortOrder: newItem.sortOrder,
+            titleEn: newItem.titleEn,
+            titleEs: newItem.titleEs,
+            itemType: newItem.itemType,
+            maxChars: newItem.maxChars,
+            printCode: newItem.printCode,
+            gradeScaleId: newItem.gradeScaleId,
           });
           result.created++;
         }
