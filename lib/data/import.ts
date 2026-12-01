@@ -792,6 +792,102 @@ export async function importTemplateItemsCsv(templateId: string, csv: string) {
   const user = await requireUser();
   assertDistrict(user);
   const { rows } = parseCsv(csv);
+  
+  if (isSupabaseConfigured()) {
+    const { loadStateFromSupabase, addSectionSupabase, updateSectionSupabase, addItemSupabase, updateItemSupabase } = await import("@/lib/data/supabase-repo");
+    let state = await loadStateFromSupabase();
+    const result = emptyResult();
+    const template = state.templates.find((t) => t.id === templateId);
+    if (!template) {
+      result.errors.push({ row: 0, message: "Template not found." });
+      return result;
+    }
+    
+    for (const [index, row] of rows.entries()) {
+      const rowNo = index + 2;
+      const titleEnRaw = csvCell(row, "list_item_eng", "title_en", "item", "title");
+      const titleEsRaw = csvCell(row, "list_item_span", "title_es");
+      const locale = template.locale === "es" ? "es" : "en";
+      const title = locale === "es" ? titleEsRaw || titleEnRaw : titleEnRaw || titleEsRaw;
+      if (!title) {
+        result.errors.push({
+          row: rowNo,
+          message: locale === "es" ? "Need list_item_span or title_es." : "Need list_item_eng or title_en.",
+        });
+        result.skipped++;
+        continue;
+      }
+      const titleEn = titleEnRaw || title;
+      const titleEs = titleEsRaw || title;
+      const sectionEnRaw = csvCell(row, "section_en", "section");
+      const sectionEsRaw = csvCell(row, "section_es");
+      const sectionEn = sectionEnRaw || (locale === "es" ? sectionEsRaw : "") || DEFAULT_SECTION_EN;
+      const sectionEs = sectionEsRaw || (sectionEnRaw ? sectionEn : DEFAULT_SECTION_ES);
+      const itemType = parseItemType(csvCell(row, "mark/comment", "type", "item_type"));
+      const printCode = normalizePrintCode(csvCell(row, "print_code", "printcode"));
+      const maxCharsRaw = csvCell(row, "char", "max_chars", "max_characters");
+      const maxChars = itemType === "comment" ? (maxCharsRaw ? Number(maxCharsRaw) || 500 : 500) : undefined;
+      
+      state = await loadStateFromSupabase();
+      const sectionIds = new Set(state.sections.filter((s) => s.templateId === templateId).map((s) => s.id));
+      let existing = printCode
+        ? state.items.find((item) => sectionIds.has(item.sectionId) && printCodesMatch(item.printCode, printCode))
+        : undefined;
+      
+      const sectionName = locale === "es" ? sectionEs : sectionEn;
+      let section = state.sections.find((s) => {
+        if (s.templateId !== templateId) return false;
+        const name = locale === "es" ? s.titleEs : s.titleEn;
+        return name.toLowerCase() === sectionName.toLowerCase();
+      });
+      
+      if (!existing && section) {
+        const needle = title.toLowerCase();
+        existing = state.items.find((item) => {
+          if (item.sectionId !== section!.id) return false;
+          const name = locale === "es" ? item.titleEs : item.titleEn;
+          return name.toLowerCase() === needle;
+        });
+      }
+      
+      try {
+        if (existing) {
+          await updateItemSupabase(existing.id, {
+            titleEn,
+            titleEs: titleEs || existing.titleEs,
+            itemType,
+            maxChars: itemType === "comment" ? maxChars || 500 : undefined,
+            printCode: printCode || existing.printCode,
+            gradeScaleId: existing.gradeScaleId,
+          });
+          result.updated++;
+        } else {
+          if (!section) {
+            section = await addSectionSupabase(templateId, {
+              titleEn: sectionEn,
+              titleEs: sectionEs,
+            });
+          }
+          await addItemSupabase(section.id, {
+            titleEn,
+            titleEs,
+            itemType,
+            maxChars,
+            printCode,
+          });
+          result.created++;
+        }
+      } catch (error) {
+        result.errors.push({
+          row: rowNo,
+          message: error instanceof Error ? error.message : "Failed to save item.",
+        });
+        result.skipped++;
+      }
+    }
+    return result;
+  }
+  
   return mutateState((state) => applyTemplateItemsImport(state, templateId, rows));
 }
 
@@ -1016,6 +1112,100 @@ export async function importEnrollmentsCsv(csv: string, lockedSiteId?: string) {
 export async function importAttendanceCsv(csv: string, lockedSiteId?: string) {
   const user = await requireUser();
   const { rows } = parseCsv(csv);
+  
+  if (isSupabaseConfigured()) {
+    const { loadStateFromSupabase, upsertAttendanceSupabase } = await import("@/lib/data/supabase-repo");
+    const state = await loadStateFromSupabase();
+    const result = emptyResult();
+    
+    for (const [index, row] of rows.entries()) {
+      const rowNo = index + 2;
+      const site = findSite(state.sites, csvCell(row, "site_code", "site"));
+      if (!site) {
+        result.errors.push({ row: rowNo, message: "Unknown school code." });
+        result.skipped++;
+        continue;
+      }
+      if (lockedSiteId && site.id !== lockedSiteId) {
+        result.errors.push({ row: rowNo, message: `Row is for ${site.code}, not this school.` });
+        result.skipped++;
+        continue;
+      }
+      try {
+        if (!user.isSystemAdmin) assertSiteAdmin(user, site.id);
+      } catch (error) {
+        result.errors.push({
+          row: rowNo,
+          message: error instanceof Error ? error.message : "No permission.",
+        });
+        result.skipped++;
+        continue;
+      }
+      const year = findYear(state.years, csvCell(row, "year", "academic_year"));
+      const term = year ? findTerm(state, site.id, year.id, csvCell(row, "term", "period")) : undefined;
+      const number = csvCell(row, "student_number", "id");
+      if (!year || !term || !number) {
+        result.errors.push({
+          row: rowNo,
+          message: "Need student_number, year, and term (1, 2, 3, or Trimester 2).",
+        });
+        result.skipped++;
+        continue;
+      }
+      const student = state.students.find(
+        (s) => s.siteId === site.id && s.studentNumber === number,
+      );
+      if (!student) {
+        result.errors.push({
+          row: rowNo,
+          message: `No student ${number} at ${site.code}. Import the roster first.`,
+        });
+        result.skipped++;
+        continue;
+      }
+      const courseName = csvCell(row, "course", "course_name");
+      const enrollments = state.enrollments.filter((enrollment) => {
+        if (enrollment.studentId !== student.id) return false;
+        if (!courseName) return true;
+        const course = state.courses.find((c) => c.id === enrollment.courseId);
+        return course?.name.toLowerCase().includes(courseName.toLowerCase());
+      });
+      if (enrollments.length === 0) {
+        result.errors.push({
+          row: rowNo,
+          message: `${number} is not enrolled${courseName ? ` in ${courseName}` : ""}.`,
+        });
+        result.skipped++;
+        continue;
+      }
+      const absences = parseCount(csvCell(row, "absent", "absences"), rowNo, "Absences", result);
+      const tardies = parseCount(csvCell(row, "tardy", "tardies"), rowNo, "Tardies", result);
+      if (absences === null || tardies === null) {
+        result.skipped++;
+        continue;
+      }
+      
+      for (const enrollment of enrollments) {
+        try {
+          await upsertAttendanceSupabase({
+            enrollmentId: enrollment.id,
+            termId: term.id,
+            absences,
+            tardies,
+          });
+          result.created++;
+        } catch (error) {
+          result.errors.push({
+            row: rowNo,
+            message: error instanceof Error ? error.message : "Failed to save attendance.",
+          });
+          result.skipped++;
+        }
+      }
+    }
+    return result;
+  }
+  
   return mutateState((state) => {
     const result = emptyResult();
     if (!state.attendance) state.attendance = [];
