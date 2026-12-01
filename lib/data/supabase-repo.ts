@@ -166,26 +166,33 @@ export async function addStaffSupabase(
     .eq("email", email)
     .maybeSingle();
 
-  const profileCreated = !profile;
-
   if (!profile) {
-    const { data: newProfile, error: profileError } = await supabase
-      .from("profiles")
-      .insert({
-        email,
-        full_name: input.fullName.trim(),
-        is_system_admin: false,
-      })
-      .select()
-      .single();
-
-    if (profileError) throw new Error(`Failed to create profile: ${profileError.message}`);
-    profile = newProfile;
+    const authResult = await ensureAuthUser(email, input.fullName.trim());
+    
+    if (!authResult.success) {
+      throw new Error(`Failed to create auth user: ${authResult.reason}`);
+    }
+    
+    for (let attempt = 0; attempt < 10; attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 200));
+      const { data: newProfile } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("email", email)
+        .maybeSingle();
+      
+      if (newProfile) {
+        profile = newProfile;
+        break;
+      }
+    }
+    
+    if (!profile) {
+      throw new Error("Profile was not created by trigger. Check database triggers.");
+    }
+  } else {
+    await ensureAuthUser(email, input.fullName.trim(), profile.id);
   }
-
-  const authResult = profileCreated
-    ? await ensureAuthUser(email, input.fullName.trim(), profile.id)
-    : await ensureAuthUser(email, input.fullName.trim());
 
   const { data: existing } = await supabase
     .from("site_memberships")
@@ -215,7 +222,7 @@ export async function addStaffSupabase(
         fullName: profile.full_name,
         isSystemAdmin: profile.is_system_admin,
       },
-      authResult,
+      authResult: { success: true, action: "skipped" },
     };
   }
 
@@ -242,7 +249,7 @@ export async function addStaffSupabase(
       fullName: profile.full_name,
       isSystemAdmin: profile.is_system_admin,
     },
-    authResult,
+    authResult: { success: true, action: "invited" },
   };
 }
 
@@ -289,13 +296,32 @@ export async function createCourseSupabase(
 export async function setEnrollmentsSupabase(courseId: string, studentIds: string[]): Promise<void> {
   const supabase = await createServerSupabase();
 
+  const { data: course, error: courseError } = await supabase
+    .from("courses")
+    .select("site_id")
+    .eq("id", courseId)
+    .single();
+  
+  if (courseError) throw new Error(`Failed to find course: ${courseError.message}`);
+  
+  const { data: students, error: studentsError } = await supabase
+    .from("students")
+    .select("id")
+    .eq("site_id", course.site_id)
+    .in("id", studentIds);
+  
+  if (studentsError) throw new Error(`Failed to filter students: ${studentsError.message}`);
+  
+  const validStudentIds = new Set((students || []).map((s) => s.id));
+  const filteredStudentIds = studentIds.filter((id) => validStudentIds.has(id));
+
   const { data: existing } = await supabase
     .from("enrollments")
     .select("id, student_id")
     .eq("course_id", courseId);
 
   const existingMap = new Map((existing || []).map((e) => [e.student_id, e.id]));
-  const keepIds = new Set(studentIds);
+  const keepIds = new Set(filteredStudentIds);
 
   const toDelete = Array.from(existingMap.entries())
     .filter(([studentId]) => !keepIds.has(studentId))
@@ -310,7 +336,7 @@ export async function setEnrollmentsSupabase(courseId: string, studentIds: strin
     if (deleteError) throw new Error(`Failed to delete enrollments: ${deleteError.message}`);
   }
 
-  const toAdd = studentIds.filter((studentId) => !existingMap.has(studentId));
+  const toAdd = filteredStudentIds.filter((studentId) => !existingMap.has(studentId));
 
   if (toAdd.length > 0) {
     const { error: insertError } = await supabase
@@ -333,28 +359,54 @@ export async function setCourseTeachersSupabase(
 ): Promise<void> {
   const supabase = await createServerSupabase();
 
-  const { error: deleteError } = await supabase
+  const { data: existing, error: fetchError } = await supabase
     .from("course_teachers")
-    .delete()
+    .select("*")
     .eq("course_id", courseId);
 
-  if (deleteError) throw new Error(`Failed to clear course teachers: ${deleteError.message}`);
+  if (fetchError) throw new Error(`Failed to fetch course teachers: ${fetchError.message}`);
 
-  if (teachers.length > 0) {
-    const { error: insertError } = await supabase
+  const existingMap = new Map((existing || []).map((t) => [t.profile_id, t]));
+  const keptProfileIds = new Set(teachers.map((t) => t.profileId));
+  
+  const toDelete = (existing || []).filter((t) => !keptProfileIds.has(t.profile_id)).map((t) => t.id);
+  
+  if (toDelete.length > 0) {
+    const { error: deleteError } = await supabase
       .from("course_teachers")
-      .insert(
-        teachers.map((t) => ({
+      .delete()
+      .in("id", toDelete);
+    
+    if (deleteError) throw new Error(`Failed to delete removed teachers: ${deleteError.message}`);
+  }
+  
+  for (const teacher of teachers) {
+    const record = existingMap.get(teacher.profileId);
+    const payload = {
+      can_grade: teacher.canGrade,
+      can_print: teacher.canPrint,
+      grades_homeroom: teacher.gradesHomeroom ?? (teacher.canGrade && (teacher.sectionIds?.length ?? 0) === 0),
+      section_ids: teacher.sectionIds ?? [],
+    };
+    
+    if (record) {
+      const { error } = await supabase
+        .from("course_teachers")
+        .update(payload)
+        .eq("id", record.id);
+      
+      if (error) throw new Error(`Failed to update teacher: ${error.message}`);
+    } else {
+      const { error } = await supabase
+        .from("course_teachers")
+        .insert({
           course_id: courseId,
-          profile_id: t.profileId,
-          can_grade: t.canGrade,
-          can_print: t.canPrint,
-          grades_homeroom: t.gradesHomeroom ?? (t.canGrade && (t.sectionIds?.length ?? 0) === 0),
-          section_ids: t.sectionIds ?? [],
-        })),
-      );
-
-    if (insertError) throw new Error(`Failed to add course teachers: ${insertError.message}`);
+          profile_id: teacher.profileId,
+          ...payload,
+        });
+      
+      if (error) throw new Error(`Failed to add teacher: ${error.message}`);
+    }
   }
 }
 
@@ -495,20 +547,31 @@ export async function listGradesSupabase(
   if (enrollmentIds.length === 0) return [];
   
   const supabase = await createServerSupabase();
-  let query = supabase
-    .from("grades")
-    .select("*")
-    .in("enrollment_id", enrollmentIds);
+  const pageSize = 1000;
+  let offset = 0;
+  const allGrades: any[] = [];
+  
+  while (true) {
+    let query = supabase
+      .from("grades")
+      .select("*")
+      .in("enrollment_id", enrollmentIds)
+      .range(offset, offset + pageSize - 1);
 
-  if (termId) {
-    query = query.eq("term_id", termId);
+    if (termId) {
+      query = query.eq("term_id", termId);
+    }
+
+    const { data, error } = await query;
+    if (error) throw new Error(`Failed to list grades: ${error.message}`);
+    if (!data || data.length === 0) break;
+    
+    allGrades.push(...data);
+    if (data.length < pageSize) break;
+    offset += pageSize;
   }
 
-  const { data, error } = await query;
-
-  if (error) throw new Error(`Failed to list grades: ${error.message}`);
-
-  return (data || []).map((row) => ({
+  return allGrades.map((row) => ({
     id: row.id,
     enrollmentId: row.enrollment_id,
     termId: row.term_id,
@@ -658,22 +721,38 @@ export async function updateTemplateSupabase(
   
   if (templateError) throw new Error(`Failed to update template: ${templateError.message}`);
   
-  const { error: deleteError } = await supabase
+  const { data: existing, error: fetchError } = await supabase
     .from("template_grade_levels")
-    .delete()
+    .select("*")
     .eq("template_id", templateId);
   
-  if (deleteError) throw new Error(`Failed to clear grade levels: ${deleteError.message}`);
+  if (fetchError) throw new Error(`Failed to fetch grade levels: ${fetchError.message}`);
   
-  if (input.gradeLevelIds.length > 0) {
-    const { error: glError } = await supabase
+  const existingIds = new Set((existing || []).map((tgl) => tgl.grade_level_id));
+  const newIds = new Set(input.gradeLevelIds);
+  
+  const toDelete = (existing || []).filter((tgl) => !newIds.has(tgl.grade_level_id));
+  const toAdd = input.gradeLevelIds.filter((id) => !existingIds.has(id));
+  
+  if (toDelete.length > 0) {
+    const { error: deleteError } = await supabase
       .from("template_grade_levels")
-      .insert(input.gradeLevelIds.map((gradeLevelId) => ({
+      .delete()
+      .eq("template_id", templateId)
+      .in("grade_level_id", toDelete.map((tgl) => tgl.grade_level_id));
+    
+    if (deleteError) throw new Error(`Failed to remove grade levels: ${deleteError.message}`);
+  }
+  
+  if (toAdd.length > 0) {
+    const { error: insertError } = await supabase
+      .from("template_grade_levels")
+      .insert(toAdd.map((gradeLevelId) => ({
         template_id: templateId,
         grade_level_id: gradeLevelId,
       })));
     
-    if (glError) throw new Error(`Failed to assign grade levels: ${glError.message}`);
+    if (insertError) throw new Error(`Failed to add grade levels: ${insertError.message}`);
   }
 }
 
@@ -788,10 +867,13 @@ export async function moveSectionSupabase(sectionId: string, direction: "up" | "
   const swapWith = siblings[swapIndex];
   const tempSort = section.sort_order;
   
-  await Promise.all([
+  const [result1, result2] = await Promise.all([
     supabase.from("template_sections").update({ sort_order: swapWith.sort_order }).eq("id", sectionId),
     supabase.from("template_sections").update({ sort_order: tempSort }).eq("id", swapWith.id),
   ]);
+  
+  if (result1.error) throw new Error(`Failed to update section: ${result1.error.message}`);
+  if (result2.error) throw new Error(`Failed to update section: ${result2.error.message}`);
 }
 
 export async function addItemSupabase(
@@ -912,10 +994,13 @@ export async function moveItemSupabase(itemId: string, direction: "up" | "down")
   const swapWith = siblings[swapIndex];
   const tempSort = item.sort_order;
   
-  await Promise.all([
+  const [result1, result2] = await Promise.all([
     supabase.from("template_items").update({ sort_order: swapWith.sort_order }).eq("id", itemId),
     supabase.from("template_items").update({ sort_order: tempSort }).eq("id", swapWith.id),
   ]);
+  
+  if (result1.error) throw new Error(`Failed to update item: ${result1.error.message}`);
+  if (result2.error) throw new Error(`Failed to update item: ${result2.error.message}`);
 }
 
 export async function updateTemplateHtmlSupabase(templateId: string, html: string): Promise<void> {
@@ -1164,7 +1249,8 @@ export async function updateScaleSupabase(
         .eq("id", mark.id)
         .eq("scale_id", scaleId);
       
-      if (!error) kept.add(mark.id);
+      if (error) throw new Error(`Failed to update mark: ${error.message}`);
+      kept.add(mark.id);
     } else {
       const { data, error } = await supabase
         .from("grade_scale_marks")
@@ -1179,7 +1265,8 @@ export async function updateScaleSupabase(
         .select()
         .single();
       
-      if (!error && data) kept.add(data.id);
+      if (error) throw new Error(`Failed to create mark: ${error.message}`);
+      if (data) kept.add(data.id);
     }
   }
   
@@ -1391,7 +1478,34 @@ export async function getSiteSupabase(siteId: string): Promise<import("@/lib/typ
   };
 }
 
-export async function loadStateFromSupabase(): Promise<import("@/lib/types").StoreState> {
+async function paginatedFetch<T>(
+  supabase: Awaited<ReturnType<typeof createServerSupabase>>,
+  table: string,
+  orderBy?: string,
+): Promise<T[]> {
+  const pageSize = 1000;
+  let offset = 0;
+  const allData: T[] = [];
+  
+  while (true) {
+    let query = supabase.from(table).select("*").range(offset, offset + pageSize - 1);
+    if (orderBy) {
+      query = query.order(orderBy);
+    }
+    const { data, error } = await query;
+    
+    if (error) throw new Error(`Failed to load ${table}: ${error.message}`);
+    if (!data || data.length === 0) break;
+    
+    allData.push(...(data as T[]));
+    if (data.length < pageSize) break;
+    offset += pageSize;
+  }
+  
+  return allData;
+}
+
+async function loadStateFromSupabaseUncached(): Promise<import("@/lib/types").StoreState> {
   const supabase = await createServerSupabase();
   
   const [
@@ -1407,12 +1521,6 @@ export async function loadStateFromSupabase(): Promise<import("@/lib/types").Sto
     templateGradeLevelsResult,
     sectionsResult,
     itemsResult,
-    studentsResult,
-    coursesResult,
-    courseTeachersResult,
-    enrollmentsResult,
-    gradesResult,
-    attendanceResult,
   ] = await Promise.all([
     supabase.from("sites").select("*"),
     supabase.from("profiles").select("*"),
@@ -1426,12 +1534,15 @@ export async function loadStateFromSupabase(): Promise<import("@/lib/types").Sto
     supabase.from("template_grade_levels").select("*"),
     supabase.from("template_sections").select("*"),
     supabase.from("template_items").select("*"),
-    supabase.from("students").select("*"),
-    supabase.from("courses").select("*"),
-    supabase.from("course_teachers").select("*"),
-    supabase.from("enrollments").select("*"),
-    supabase.from("grades").select("*"),
-    supabase.from("attendance").select("*"),
+  ]);
+  
+  const [students, courses, courseTeachers, enrollments, grades, attendance] = await Promise.all([
+    paginatedFetch<any>(supabase, "students"),
+    paginatedFetch<any>(supabase, "courses"),
+    paginatedFetch<any>(supabase, "course_teachers"),
+    paginatedFetch<any>(supabase, "enrollments"),
+    paginatedFetch<any>(supabase, "grades"),
+    paginatedFetch<any>(supabase, "attendance"),
   ]);
   
   if (sitesResult.error) throw new Error(`Failed to load sites: ${sitesResult.error.message}`);
@@ -1446,12 +1557,6 @@ export async function loadStateFromSupabase(): Promise<import("@/lib/types").Sto
   if (templateGradeLevelsResult.error) throw new Error(`Failed to load template grade levels: ${templateGradeLevelsResult.error.message}`);
   if (sectionsResult.error) throw new Error(`Failed to load sections: ${sectionsResult.error.message}`);
   if (itemsResult.error) throw new Error(`Failed to load items: ${itemsResult.error.message}`);
-  if (studentsResult.error) throw new Error(`Failed to load students: ${studentsResult.error.message}`);
-  if (coursesResult.error) throw new Error(`Failed to load courses: ${coursesResult.error.message}`);
-  if (courseTeachersResult.error) throw new Error(`Failed to load course teachers: ${courseTeachersResult.error.message}`);
-  if (enrollmentsResult.error) throw new Error(`Failed to load enrollments: ${enrollmentsResult.error.message}`);
-  if (gradesResult.error) throw new Error(`Failed to load grades: ${gradesResult.error.message}`);
-  if (attendanceResult.error) throw new Error(`Failed to load attendance: ${attendanceResult.error.message}`);
   
   return {
     sites: sitesResult.data.map((row) => ({
@@ -1545,7 +1650,7 @@ export async function loadStateFromSupabase(): Promise<import("@/lib/types").Sto
       printCode: row.print_code,
       gradeScaleId: row.grade_scale_id,
     })),
-    students: studentsResult.data.map((row) => ({
+    students: students.map((row) => ({
       id: row.id,
       siteId: row.site_id,
       studentNumber: row.student_number,
@@ -1555,7 +1660,7 @@ export async function loadStateFromSupabase(): Promise<import("@/lib/types").Sto
       gradeLevelId: row.grade_level_id,
       homeLanguage: row.home_language as "en" | "es",
     })),
-    courses: coursesResult.data.map((row) => ({
+    courses: courses.map((row) => ({
       id: row.id,
       siteId: row.site_id,
       academicYearId: row.academic_year_id,
@@ -1563,7 +1668,7 @@ export async function loadStateFromSupabase(): Promise<import("@/lib/types").Sto
       templateId: row.template_id,
       name: row.name,
     })),
-    courseTeachers: courseTeachersResult.data.map((row) => ({
+    courseTeachers: courseTeachers.map((row) => ({
       id: row.id,
       courseId: row.course_id,
       profileId: row.profile_id,
@@ -1572,12 +1677,12 @@ export async function loadStateFromSupabase(): Promise<import("@/lib/types").Sto
       gradesHomeroom: row.grades_homeroom,
       sectionIds: row.section_ids || [],
     })),
-    enrollments: enrollmentsResult.data.map((row) => ({
+    enrollments: enrollments.map((row) => ({
       id: row.id,
       courseId: row.course_id,
       studentId: row.student_id,
     })),
-    grades: gradesResult.data.map((row) => ({
+    grades: grades.map((row) => ({
       id: row.id,
       enrollmentId: row.enrollment_id,
       termId: row.term_id,
@@ -1585,7 +1690,7 @@ export async function loadStateFromSupabase(): Promise<import("@/lib/types").Sto
       markId: row.mark_id,
       comment: row.comment || "",
     })),
-    attendance: attendanceResult.data.map((row) => ({
+    attendance: attendance.map((row) => ({
       id: row.id,
       enrollmentId: row.enrollment_id,
       termId: row.term_id,
@@ -1594,3 +1699,5 @@ export async function loadStateFromSupabase(): Promise<import("@/lib/types").Sto
     })),
   };
 }
+
+export const loadStateFromSupabase = (await import("react")).cache(loadStateFromSupabaseUncached);

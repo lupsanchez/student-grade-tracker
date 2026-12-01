@@ -43,13 +43,29 @@ export async function ensureAuthUser(
       },
     });
 
-    const { data: listResult, error: listError } = await adminClient.auth.admin.listUsers();
+    let existingUser = null;
+    let page = 1;
+    const perPage = 1000;
+    
+    while (true) {
+      const { data: listResult, error: listError } = await adminClient.auth.admin.listUsers({
+        page,
+        perPage,
+      });
 
-    if (listError) {
-      return { success: false, reason: listError.message };
+      if (listError) {
+        return { success: false, reason: listError.message };
+      }
+
+      const found = listResult.users.find(u => u.email?.toLowerCase() === normalizedEmail);
+      if (found) {
+        existingUser = found;
+        break;
+      }
+      
+      if (listResult.users.length < perPage) break;
+      page++;
     }
-
-    const existingUser = listResult.users.find(u => u.email?.toLowerCase() === normalizedEmail);
 
     if (existingUser) {
       if (profileId && existingUser.id !== profileId) {

@@ -205,11 +205,27 @@ export async function updateSite(
 
 export async function listYears() {
   await requireUser();
+  
+  if (isSupabaseConfigured()) {
+    const { loadStateFromSupabase } = await import("@/lib/data/supabase-repo");
+    const state = await loadStateFromSupabase();
+    return state.years.slice().sort((a, b) => b.startDate.localeCompare(a.startDate));
+  }
+  
   return loadState().years.slice().sort((a, b) => b.startDate.localeCompare(a.startDate));
 }
 
 export async function getYear(yearId: string) {
   await requireUser();
+  
+  if (isSupabaseConfigured()) {
+    const { loadStateFromSupabase } = await import("@/lib/data/supabase-repo");
+    const state = await loadStateFromSupabase();
+    const year = state.years.find((y) => y.id === yearId);
+    if (!year) throw new Error("School year not found.");
+    return { year, terms: [] };
+  }
+  
   const state = loadState();
   const year = state.years.find((y) => y.id === yearId);
   if (!year) throw new Error("School year not found.");
@@ -649,9 +665,11 @@ export async function createTemplate(input: {
   if (isSupabaseConfigured()) {
     const { createTemplateSupabase, loadStateFromSupabase } = await import("@/lib/data/supabase-repo");
     const state = await loadStateFromSupabase();
-    const firstScale = state.scales[0];
-    const firstYear = state.years[0];
-    if (!firstScale || !firstYear) {
+    const sortedScales = state.scales.slice().sort((a, b) => a.name.localeCompare(b.name));
+    const sortedYears = state.years.slice().sort((a, b) => b.startDate.localeCompare(a.startDate));
+    const firstScale = sortedScales[0];
+    const newestYear = sortedYears[0];
+    if (!firstScale || !newestYear) {
       throw new Error("No scale or year found. Create a scale and academic year first.");
     }
     const templateId = await createTemplateSupabase({
@@ -659,7 +677,7 @@ export async function createTemplate(input: {
       termStructure: parseTermStructure(input.termStructure),
       gradeLevelIds: input.gradeLevelIds,
       locale: parseLocale(input.locale ?? "en"),
-      academicYearId: firstYear.id,
+      academicYearId: newestYear.id,
       gradeScaleId: firstScale.id,
     });
     const updatedState = await loadStateFromSupabase();
@@ -1317,29 +1335,26 @@ export async function addStaff(
 export async function listCourses(siteId: string) {
   const user = await requireUser();
   assertSiteView(user, siteId);
-  const state = loadState();
   
   if (isSupabaseConfigured()) {
-    const courseIds = await listCoursesSupabase(siteId);
+    const { loadStateFromSupabase } = await import("@/lib/data/supabase-repo");
+    const state = await loadStateFromSupabase();
     const isAdmin = user.isSystemAdmin || user.memberships.some((m) => m.siteId === siteId && m.role === "site_admin");
     
-    const filtered: string[] = [];
-    if (isAdmin) {
-      filtered.push(...courseIds);
-    } else {
-      for (const courseId of courseIds) {
-        const teachers = await getCourseTeachersSupabase(courseId);
-        if (teachers.some((t) => t.profileId === user.id)) {
-          filtered.push(courseId);
-        }
-      }
-    }
+    const courses = isAdmin
+      ? state.courses.filter((c) => c.siteId === siteId)
+      : state.courses.filter(
+          (c) =>
+            c.siteId === siteId &&
+            state.courseTeachers.some((t) => t.courseId === c.id && t.profileId === user.id),
+        );
     
-    return filtered
-      .map((cid) => hydrateCourse(state, cid))
+    return courses
+      .map((c) => hydrateCourse(state, c.id))
       .filter((c): c is NonNullable<typeof c> => Boolean(c));
   }
   
+  const state = loadState();
   const courses = user.isSystemAdmin || user.memberships.some((m) => m.siteId === siteId && m.role === "site_admin")
     ? state.courses.filter((c) => c.siteId === siteId)
     : state.courses.filter(
@@ -1538,12 +1553,13 @@ export async function setCourseTeachers(
   }[],
 ) {
   const user = await requireUser();
-  const state = loadState();
   
   if (isSupabaseConfigured()) {
+    const { getCourseSupabase, loadStateFromSupabase, setCourseTeachersSupabase } = await import("@/lib/data/supabase-repo");
     const course = await getCourseSupabase(courseId);
     if (!course) throw new Error("Course not found.");
     assertSiteAdmin(user, course.siteId);
+    const state = await loadStateFromSupabase();
     const templateSectionIds = new Set(
       state.sections.filter((s) => s.templateId === course.templateId).map((s) => s.id),
     );
@@ -1555,6 +1571,7 @@ export async function setCourseTeachers(
     return;
   }
   
+  const state = loadState();
   const course = state.courses.find((c) => c.id === courseId);
   if (!course) throw new Error("Course not found.");
   assertSiteAdmin(user, course.siteId);
@@ -1584,7 +1601,7 @@ export async function getGradebook(courseId: string, termId?: string) {
   const user = await requireUser();
   
   if (isSupabaseConfigured()) {
-    const { loadStateFromSupabase } = await import("@/lib/data/supabase-repo");
+    const { loadStateFromSupabase, listGradesSupabase } = await import("@/lib/data/supabase-repo");
     const state = await loadStateFromSupabase();
     const course = hydrateCourse(state, courseId);
     if (!course || !canViewCourse(user, state, courseId)) notFound();
@@ -1604,7 +1621,7 @@ export async function getGradebook(courseId: string, termId?: string) {
       } satisfies Term);
     const enrollmentIds = course.enrollments.map((e) => e.id);
     const enrollmentIdsSet = new Set(enrollmentIds);
-    const grades = await listGradesSupabase(enrollmentIds, term.id);
+    const grades = term.id === "none" ? [] : await listGradesSupabase(enrollmentIds, term.id);
     
     return {
       course,
@@ -1814,8 +1831,38 @@ export async function upsertGrade(input: {
   comment: string;
 }) {
   const user = await requireUser();
-  const state = loadState();
   
+  if (isSupabaseConfigured()) {
+    const { upsertGradeSupabase, loadStateFromSupabase } = await import("@/lib/data/supabase-repo");
+    const state = await loadStateFromSupabase();
+    
+    const enrollment = state.enrollments.find((e) => e.id === input.enrollmentId);
+    if (!enrollment) throw new Error("Enrollment not found.");
+    if (!canEditCourseItem(user, state, enrollment.courseId, input.templateItemId)) {
+      throw new Error("You cannot change this mark. Specialist columns are entered by the assigned specialist.");
+    }
+    const item = state.items.find((i) => i.id === input.templateItemId);
+    if (item?.itemType === "mark" && input.markId) {
+      const mark = state.marks.find((m) => m.id === input.markId);
+      if (!mark || (item.gradeScaleId && mark.scaleId !== item.gradeScaleId)) {
+        throw new Error("That mark is not allowed for this item.");
+      }
+    }
+    const comment =
+      item?.itemType === "comment" && item.maxChars
+        ? input.comment.slice(0, item.maxChars)
+        : input.comment;
+    
+    return upsertGradeSupabase({
+      enrollmentId: input.enrollmentId,
+      termId: input.termId,
+      templateItemId: input.templateItemId,
+      markId: input.markId,
+      comment,
+    });
+  }
+  
+  const state = loadState();
   const enrollment = state.enrollments.find((e) => e.id === input.enrollmentId);
   if (!enrollment) throw new Error("Enrollment not found.");
   if (!canEditCourseItem(user, state, enrollment.courseId, input.templateItemId)) {
@@ -1832,16 +1879,6 @@ export async function upsertGrade(input: {
     item?.itemType === "comment" && item.maxChars
       ? input.comment.slice(0, item.maxChars)
       : input.comment;
-  
-  if (isSupabaseConfigured()) {
-    return upsertGradeSupabase({
-      enrollmentId: input.enrollmentId,
-      termId: input.termId,
-      templateItemId: input.templateItemId,
-      markId: input.markId,
-      comment,
-    });
-  }
   
   return mutateState((state) => {
     const existing = state.grades.find(
