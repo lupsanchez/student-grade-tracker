@@ -581,3 +581,1016 @@ export async function upsertGradeSupabase(input: {
     comment: data.comment || "",
   };
 }
+
+export async function createTemplateSupabase(input: {
+  name: string;
+  termStructure: import("@/lib/types").TermStructure;
+  gradeLevelIds: string[];
+  locale?: import("@/lib/types").Locale;
+  academicYearId: string;
+  gradeScaleId: string;
+}): Promise<string> {
+  const supabase = await createServerSupabase();
+  
+  const { data: template, error: templateError } = await supabase
+    .from("report_card_templates")
+    .insert({
+      name: input.name.trim(),
+      academic_year_id: input.academicYearId,
+      grade_scale_id: input.gradeScaleId,
+      status: "draft",
+      term_structure: input.termStructure,
+      locale: input.locale || "en",
+      html: "",
+      layout: {
+        headerFields: { student: true, id: true, grade: true, school: true, term: true, year: true, course: true },
+        commentsPlacement: "inline",
+        table: { showMarkCode: true, showMarkLabel: true, density: "compact", markColumnWidth: "narrow" },
+      },
+    })
+    .select()
+    .single();
+  
+  if (templateError) throw new Error(`Failed to create template: ${templateError.message}`);
+  
+  if (input.gradeLevelIds.length > 0) {
+    const { error: glError } = await supabase
+      .from("template_grade_levels")
+      .insert(input.gradeLevelIds.map((gradeLevelId) => ({
+        template_id: template.id,
+        grade_level_id: gradeLevelId,
+      })));
+    
+    if (glError) throw new Error(`Failed to assign grade levels: ${glError.message}`);
+  }
+  
+  return template.id;
+}
+
+export async function updateTemplateSupabase(
+  templateId: string,
+  input: {
+    name: string;
+    termStructure: import("@/lib/types").TermStructure;
+    gradeLevelIds: string[];
+    locale?: import("@/lib/types").Locale;
+  },
+): Promise<void> {
+  const supabase = await createServerSupabase();
+  
+  const updatePayload: {
+    name: string;
+    term_structure: import("@/lib/types").TermStructure;
+    locale?: import("@/lib/types").Locale;
+  } = {
+    name: input.name.trim(),
+    term_structure: input.termStructure,
+  };
+  
+  if (input.locale) {
+    updatePayload.locale = input.locale;
+  }
+  
+  const { error: templateError } = await supabase
+    .from("report_card_templates")
+    .update(updatePayload)
+    .eq("id", templateId);
+  
+  if (templateError) throw new Error(`Failed to update template: ${templateError.message}`);
+  
+  const { error: deleteError } = await supabase
+    .from("template_grade_levels")
+    .delete()
+    .eq("template_id", templateId);
+  
+  if (deleteError) throw new Error(`Failed to clear grade levels: ${deleteError.message}`);
+  
+  if (input.gradeLevelIds.length > 0) {
+    const { error: glError } = await supabase
+      .from("template_grade_levels")
+      .insert(input.gradeLevelIds.map((gradeLevelId) => ({
+        template_id: templateId,
+        grade_level_id: gradeLevelId,
+      })));
+    
+    if (glError) throw new Error(`Failed to assign grade levels: ${glError.message}`);
+  }
+}
+
+export async function publishTemplateSupabase(templateId: string): Promise<void> {
+  const supabase = await createServerSupabase();
+  
+  const { error } = await supabase
+    .from("report_card_templates")
+    .update({ status: "published" })
+    .eq("id", templateId);
+  
+  if (error) throw new Error(`Failed to publish template: ${error.message}`);
+}
+
+export async function addSectionSupabase(
+  templateId: string,
+  input: { titleEn: string; titleEs: string; gradedBy?: import("@/lib/types").SectionGradedBy },
+): Promise<{ id: string; templateId: string; sortOrder: number; titleEn: string; titleEs: string; gradedBy: import("@/lib/types").SectionGradedBy }> {
+  const supabase = await createServerSupabase();
+  
+  const { data: existing } = await supabase
+    .from("template_sections")
+    .select("sort_order")
+    .eq("template_id", templateId)
+    .order("sort_order", { ascending: false })
+    .limit(1);
+  
+  const maxSortOrder = existing && existing.length > 0 ? existing[0].sort_order : 0;
+  
+  const { data, error } = await supabase
+    .from("template_sections")
+    .insert({
+      template_id: templateId,
+      sort_order: maxSortOrder + 1,
+      title_en: input.titleEn.trim(),
+      title_es: input.titleEs.trim(),
+      graded_by: input.gradedBy === "specialist" ? "specialist" : "homeroom",
+    })
+    .select()
+    .single();
+  
+  if (error) throw new Error(`Failed to add section: ${error.message}`);
+  
+  return {
+    id: data.id,
+    templateId: data.template_id,
+    sortOrder: data.sort_order,
+    titleEn: data.title_en,
+    titleEs: data.title_es,
+    gradedBy: data.graded_by as import("@/lib/types").SectionGradedBy,
+  };
+}
+
+export async function updateSectionSupabase(
+  sectionId: string,
+  input: { titleEn: string; titleEs: string; gradedBy?: import("@/lib/types").SectionGradedBy },
+): Promise<void> {
+  const supabase = await createServerSupabase();
+  
+  const updatePayload: { title_en: string; title_es: string; graded_by?: string } = {
+    title_en: input.titleEn.trim(),
+    title_es: input.titleEs.trim(),
+  };
+  
+  if (input.gradedBy) {
+    updatePayload.graded_by = input.gradedBy === "specialist" ? "specialist" : "homeroom";
+  }
+  
+  const { error } = await supabase
+    .from("template_sections")
+    .update(updatePayload)
+    .eq("id", sectionId);
+  
+  if (error) throw new Error(`Failed to update section: ${error.message}`);
+}
+
+export async function deleteSectionSupabase(sectionId: string): Promise<void> {
+  const supabase = await createServerSupabase();
+  
+  const { error } = await supabase
+    .from("template_sections")
+    .delete()
+    .eq("id", sectionId);
+  
+  if (error) throw new Error(`Failed to delete section: ${error.message}`);
+}
+
+export async function moveSectionSupabase(sectionId: string, direction: "up" | "down"): Promise<void> {
+  const supabase = await createServerSupabase();
+  
+  const { data: section, error: sectionError } = await supabase
+    .from("template_sections")
+    .select("template_id, sort_order")
+    .eq("id", sectionId)
+    .single();
+  
+  if (sectionError) throw new Error(`Failed to find section: ${sectionError.message}`);
+  
+  const { data: siblings, error: siblingsError } = await supabase
+    .from("template_sections")
+    .select("id, sort_order")
+    .eq("template_id", section.template_id)
+    .order("sort_order");
+  
+  if (siblingsError) throw new Error(`Failed to find siblings: ${siblingsError.message}`);
+  
+  const index = siblings.findIndex((s) => s.id === sectionId);
+  const swapIndex = direction === "up" ? index - 1 : index + 1;
+  
+  if (swapIndex < 0 || swapIndex >= siblings.length) return;
+  
+  const swapWith = siblings[swapIndex];
+  const tempSort = section.sort_order;
+  
+  await Promise.all([
+    supabase.from("template_sections").update({ sort_order: swapWith.sort_order }).eq("id", sectionId),
+    supabase.from("template_sections").update({ sort_order: tempSort }).eq("id", swapWith.id),
+  ]);
+}
+
+export async function addItemSupabase(
+  sectionId: string,
+  input: {
+    titleEn: string;
+    titleEs: string;
+    itemType: import("@/lib/types").ItemType;
+    maxChars?: number;
+    printCode?: string;
+    gradeScaleId?: string;
+  },
+): Promise<{ id: string; sectionId: string; sortOrder: number; titleEn: string; titleEs: string; itemType: import("@/lib/types").ItemType; maxChars?: number; printCode?: string; gradeScaleId?: string }> {
+  const supabase = await createServerSupabase();
+  
+  const { data: existing } = await supabase
+    .from("template_items")
+    .select("sort_order")
+    .eq("section_id", sectionId)
+    .order("sort_order", { ascending: false })
+    .limit(1);
+  
+  const maxSortOrder = existing && existing.length > 0 ? existing[0].sort_order : 0;
+  
+  const { data, error } = await supabase
+    .from("template_items")
+    .insert({
+      section_id: sectionId,
+      sort_order: maxSortOrder + 1,
+      title_en: input.titleEn.trim(),
+      title_es: input.titleEs.trim(),
+      item_type: input.itemType,
+      max_chars: input.itemType === "comment" ? input.maxChars || 500 : null,
+      print_code: input.printCode || null,
+      grade_scale_id: input.itemType === "mark" ? input.gradeScaleId || null : null,
+    })
+    .select()
+    .single();
+  
+  if (error) throw new Error(`Failed to add item: ${error.message}`);
+  
+  return {
+    id: data.id,
+    sectionId: data.section_id,
+    sortOrder: data.sort_order,
+    titleEn: data.title_en,
+    titleEs: data.title_es,
+    itemType: data.item_type as import("@/lib/types").ItemType,
+    maxChars: data.max_chars,
+    printCode: data.print_code,
+    gradeScaleId: data.grade_scale_id,
+  };
+}
+
+export async function updateItemSupabase(
+  itemId: string,
+  input: {
+    titleEn: string;
+    titleEs: string;
+    itemType: import("@/lib/types").ItemType;
+    maxChars?: number;
+    printCode?: string;
+    gradeScaleId?: string;
+  },
+): Promise<void> {
+  const supabase = await createServerSupabase();
+  
+  const { error } = await supabase
+    .from("template_items")
+    .update({
+      title_en: input.titleEn.trim(),
+      title_es: input.titleEs.trim(),
+      item_type: input.itemType,
+      max_chars: input.itemType === "comment" ? input.maxChars || 500 : null,
+      print_code: input.printCode || null,
+      grade_scale_id: input.itemType === "mark" ? input.gradeScaleId || null : null,
+    })
+    .eq("id", itemId);
+  
+  if (error) throw new Error(`Failed to update item: ${error.message}`);
+}
+
+export async function deleteItemSupabase(itemId: string): Promise<void> {
+  const supabase = await createServerSupabase();
+  
+  const { error } = await supabase
+    .from("template_items")
+    .delete()
+    .eq("id", itemId);
+  
+  if (error) throw new Error(`Failed to delete item: ${error.message}`);
+}
+
+export async function moveItemSupabase(itemId: string, direction: "up" | "down"): Promise<void> {
+  const supabase = await createServerSupabase();
+  
+  const { data: item, error: itemError } = await supabase
+    .from("template_items")
+    .select("section_id, sort_order")
+    .eq("id", itemId)
+    .single();
+  
+  if (itemError) throw new Error(`Failed to find item: ${itemError.message}`);
+  
+  const { data: siblings, error: siblingsError } = await supabase
+    .from("template_items")
+    .select("id, sort_order")
+    .eq("section_id", item.section_id)
+    .order("sort_order");
+  
+  if (siblingsError) throw new Error(`Failed to find siblings: ${siblingsError.message}`);
+  
+  const index = siblings.findIndex((s) => s.id === itemId);
+  const swapIndex = direction === "up" ? index - 1 : index + 1;
+  
+  if (swapIndex < 0 || swapIndex >= siblings.length) return;
+  
+  const swapWith = siblings[swapIndex];
+  const tempSort = item.sort_order;
+  
+  await Promise.all([
+    supabase.from("template_items").update({ sort_order: swapWith.sort_order }).eq("id", itemId),
+    supabase.from("template_items").update({ sort_order: tempSort }).eq("id", swapWith.id),
+  ]);
+}
+
+export async function updateTemplateHtmlSupabase(templateId: string, html: string): Promise<void> {
+  const supabase = await createServerSupabase();
+  
+  const { error } = await supabase
+    .from("report_card_templates")
+    .update({ html })
+    .eq("id", templateId);
+  
+  if (error) throw new Error(`Failed to update template HTML: ${error.message}`);
+}
+
+export async function updateTemplateLayoutSupabase(
+  templateId: string,
+  layout: import("@/lib/types").TemplateLayout,
+): Promise<void> {
+  const supabase = await createServerSupabase();
+  
+  const { error } = await supabase
+    .from("report_card_templates")
+    .update({ layout })
+    .eq("id", templateId);
+  
+  if (error) throw new Error(`Failed to update template layout: ${error.message}`);
+}
+
+export async function cloneTemplateLanguageSupabase(input: {
+  sourceTemplateId: string;
+  locale: import("@/lib/types").Locale;
+  name: string;
+  academicYearId: string;
+  gradeScaleId: string;
+  termStructure: import("@/lib/types").TermStructure;
+  gradeLevelIds: string[];
+  layout: import("@/lib/types").TemplateLayout;
+  sections: Array<{
+    sortOrder: number;
+    titleEn: string;
+    titleEs: string;
+    gradedBy: import("@/lib/types").SectionGradedBy;
+    items: Array<{
+      sortOrder: number;
+      titleEn: string;
+      titleEs: string;
+      itemType: import("@/lib/types").ItemType;
+      maxChars?: number;
+      printCode?: string;
+      gradeScaleId?: string;
+    }>;
+  }>;
+}): Promise<string> {
+  const supabase = await createServerSupabase();
+  
+  const { data: template, error: templateError } = await supabase
+    .from("report_card_templates")
+    .insert({
+      name: input.name.trim(),
+      academic_year_id: input.academicYearId,
+      grade_scale_id: input.gradeScaleId,
+      status: "draft",
+      term_structure: input.termStructure,
+      locale: input.locale,
+      html: "",
+      layout: input.layout,
+      source_template_id: input.sourceTemplateId,
+    })
+    .select()
+    .single();
+  
+  if (templateError) throw new Error(`Failed to clone template: ${templateError.message}`);
+  
+  if (input.gradeLevelIds.length > 0) {
+    const { error: glError } = await supabase
+      .from("template_grade_levels")
+      .insert(input.gradeLevelIds.map((gradeLevelId) => ({
+        template_id: template.id,
+        grade_level_id: gradeLevelId,
+      })));
+    
+    if (glError) throw new Error(`Failed to assign grade levels: ${glError.message}`);
+  }
+  
+  for (const section of input.sections) {
+    const { data: newSection, error: sectionError } = await supabase
+      .from("template_sections")
+      .insert({
+        template_id: template.id,
+        sort_order: section.sortOrder,
+        title_en: section.titleEn,
+        title_es: section.titleEs,
+        graded_by: section.gradedBy === "specialist" ? "specialist" : "homeroom",
+      })
+      .select()
+      .single();
+    
+    if (sectionError) throw new Error(`Failed to clone section: ${sectionError.message}`);
+    
+    if (section.items.length > 0) {
+      const { error: itemsError } = await supabase
+        .from("template_items")
+        .insert(section.items.map((item) => ({
+          section_id: newSection.id,
+          sort_order: item.sortOrder,
+          title_en: item.titleEn,
+          title_es: item.titleEs,
+          item_type: item.itemType,
+          max_chars: item.maxChars,
+          print_code: item.printCode,
+          grade_scale_id: item.gradeScaleId,
+        })));
+      
+      if (itemsError) throw new Error(`Failed to clone items: ${itemsError.message}`);
+    }
+  }
+  
+  return template.id;
+}
+
+export async function upsertAttendanceSupabase(input: {
+  enrollmentId: string;
+  termId: string;
+  absences: number;
+  tardies: number;
+}): Promise<{ id: string; enrollmentId: string; termId: string; absences: number; tardies: number }> {
+  const supabase = await createServerSupabase();
+  
+  const absences = Math.max(0, Math.round(input.absences) || 0);
+  const tardies = Math.max(0, Math.round(input.tardies) || 0);
+  
+  const { data: existing } = await supabase
+    .from("attendance")
+    .select("id")
+    .eq("enrollment_id", input.enrollmentId)
+    .eq("term_id", input.termId)
+    .maybeSingle();
+  
+  if (existing) {
+    const { data, error } = await supabase
+      .from("attendance")
+      .update({ absences, tardies })
+      .eq("id", existing.id)
+      .select()
+      .single();
+    
+    if (error) throw new Error(`Failed to update attendance: ${error.message}`);
+    
+    return {
+      id: data.id,
+      enrollmentId: data.enrollment_id,
+      termId: data.term_id,
+      absences: data.absences,
+      tardies: data.tardies,
+    };
+  }
+  
+  const { data, error } = await supabase
+    .from("attendance")
+    .insert({
+      enrollment_id: input.enrollmentId,
+      term_id: input.termId,
+      absences,
+      tardies,
+    })
+    .select()
+    .single();
+  
+  if (error) throw new Error(`Failed to create attendance: ${error.message}`);
+  
+  return {
+    id: data.id,
+    enrollmentId: data.enrollment_id,
+    termId: data.term_id,
+    absences: data.absences,
+    tardies: data.tardies,
+  };
+}
+
+export async function createScaleSupabase(input: {
+  name: string;
+  marks: Array<Omit<import("@/lib/types").GradeScaleMark, "id" | "scaleId">>;
+}): Promise<string> {
+  const supabase = await createServerSupabase();
+  
+  const { data: scale, error: scaleError } = await supabase
+    .from("grade_scales")
+    .insert({ name: input.name.trim() })
+    .select()
+    .single();
+  
+  if (scaleError) throw new Error(`Failed to create scale: ${scaleError.message}`);
+  
+  if (input.marks.length > 0) {
+    const { error: marksError } = await supabase
+      .from("grade_scale_marks")
+      .insert(input.marks.map((mark) => ({
+        scale_id: scale.id,
+        code: mark.code.trim(),
+        label_en: mark.labelEn.trim(),
+        label_es: mark.labelEs.trim(),
+        sort_order: mark.sortOrder,
+        is_passing: mark.isPassing,
+      })));
+    
+    if (marksError) throw new Error(`Failed to create marks: ${marksError.message}`);
+  }
+  
+  return scale.id;
+}
+
+export async function updateScaleSupabase(
+  scaleId: string,
+  input: {
+    name: string;
+    marks: Array<{
+      id?: string;
+      code: string;
+      labelEn: string;
+      labelEs: string;
+      sortOrder: number;
+      isPassing: boolean;
+    }>;
+  },
+): Promise<void> {
+  const supabase = await createServerSupabase();
+  
+  const { error: scaleError } = await supabase
+    .from("grade_scales")
+    .update({ name: input.name.trim() })
+    .eq("id", scaleId);
+  
+  if (scaleError) throw new Error(`Failed to update scale: ${scaleError.message}`);
+  
+  const kept = new Set<string>();
+  for (const mark of input.marks) {
+    if (mark.id) {
+      const { error } = await supabase
+        .from("grade_scale_marks")
+        .update({
+          code: mark.code.trim(),
+          label_en: mark.labelEn.trim(),
+          label_es: mark.labelEs.trim(),
+          sort_order: mark.sortOrder,
+          is_passing: mark.isPassing,
+        })
+        .eq("id", mark.id)
+        .eq("scale_id", scaleId);
+      
+      if (!error) kept.add(mark.id);
+    } else {
+      const { data, error } = await supabase
+        .from("grade_scale_marks")
+        .insert({
+          scale_id: scaleId,
+          code: mark.code.trim(),
+          label_en: mark.labelEn.trim(),
+          label_es: mark.labelEs.trim(),
+          sort_order: mark.sortOrder,
+          is_passing: mark.isPassing,
+        })
+        .select()
+        .single();
+      
+      if (!error && data) kept.add(data.id);
+    }
+  }
+  
+  const { data: unused } = await supabase
+    .from("grade_scale_marks")
+    .select("id")
+    .eq("scale_id", scaleId)
+    .not("id", "in", `(${[...kept].join(",")})`);
+  
+  if (unused && unused.length > 0) {
+    const { data: gradesUsingMarks } = await supabase
+      .from("grades")
+      .select("mark_id")
+      .in("mark_id", unused.map((m) => m.id))
+      .limit(1);
+    
+    if (gradesUsingMarks && gradesUsingMarks.length > 0) {
+      throw new Error("Cannot remove marks that are already used on report cards.");
+    }
+    
+    const { error: deleteError } = await supabase
+      .from("grade_scale_marks")
+      .delete()
+      .in("id", unused.map((m) => m.id));
+    
+    if (deleteError) throw new Error(`Failed to delete unused marks: ${deleteError.message}`);
+  }
+}
+
+export async function createYearSupabase(input: {
+  name: string;
+  startDate: string;
+  endDate: string;
+  termStructure: import("@/lib/types").TermStructure;
+}): Promise<string> {
+  const supabase = await createServerSupabase();
+  
+  const { data, error } = await supabase
+    .from("academic_years")
+    .insert({
+      name: input.name.trim(),
+      start_date: input.startDate,
+      end_date: input.endDate,
+      term_structure: input.termStructure,
+    })
+    .select()
+    .single();
+  
+  if (error) throw new Error(`Failed to create year: ${error.message}`);
+  
+  return data.id;
+}
+
+export async function updateYearSupabase(
+  yearId: string,
+  input: { name: string; startDate: string; endDate: string },
+): Promise<void> {
+  const supabase = await createServerSupabase();
+  
+  const { error } = await supabase
+    .from("academic_years")
+    .update({
+      name: input.name.trim(),
+      start_date: input.startDate,
+      end_date: input.endDate,
+    })
+    .eq("id", yearId);
+  
+  if (error) throw new Error(`Failed to update year: ${error.message}`);
+}
+
+export async function updateTermSupabase(
+  termId: string,
+  input: { nameEn: string; nameEs: string; startDate: string; endDate: string },
+): Promise<void> {
+  const supabase = await createServerSupabase();
+  
+  const { error } = await supabase
+    .from("terms")
+    .update({
+      name_en: input.nameEn.trim(),
+      name_es: input.nameEs.trim(),
+      start_date: input.startDate,
+      end_date: input.endDate,
+    })
+    .eq("id", termId);
+  
+  if (error) throw new Error(`Failed to update term: ${error.message}`);
+}
+
+export async function createSiteTermsSupabase(
+  siteId: string,
+  yearId: string,
+  terms: Array<{
+    sortOrder: number;
+    nameEn: string;
+    nameEs: string;
+    startDate: string;
+    endDate: string;
+  }>,
+): Promise<void> {
+  const supabase = await createServerSupabase();
+  
+  const { data: existing } = await supabase
+    .from("terms")
+    .select("id")
+    .eq("site_id", siteId)
+    .eq("academic_year_id", yearId);
+  
+  if (existing && existing.length > 0) {
+    const existingIds = existing.map((t) => t.id);
+    const { data: gradesUsingTerms } = await supabase
+      .from("grades")
+      .select("term_id")
+      .in("term_id", existingIds)
+      .limit(1);
+    
+    if (gradesUsingTerms && gradesUsingTerms.length > 0) {
+      throw new Error("This school already has marks on these terms. Dates and names can still be edited.");
+    }
+    
+    const { error: deleteError } = await supabase
+      .from("terms")
+      .delete()
+      .in("id", existingIds);
+    
+    if (deleteError) throw new Error(`Failed to delete existing terms: ${deleteError.message}`);
+  }
+  
+  const { error: insertError } = await supabase
+    .from("terms")
+    .insert(terms.map((term) => ({
+      academic_year_id: yearId,
+      site_id: siteId,
+      sort_order: term.sortOrder,
+      name_en: term.nameEn,
+      name_es: term.nameEs,
+      start_date: term.startDate,
+      end_date: term.endDate,
+    })));
+  
+  if (insertError) throw new Error(`Failed to create terms: ${insertError.message}`);
+}
+
+export async function createSiteSupabase(input: {
+  name: string;
+  code: string;
+  address: string;
+}): Promise<{ id: string; name: string; code: string; address: string; createdAt: string }> {
+  const supabase = await createServerSupabase();
+  
+  const { data, error } = await supabase
+    .from("sites")
+    .insert({
+      name: input.name.trim(),
+      code: input.code.trim().toUpperCase(),
+      address: input.address.trim(),
+    })
+    .select()
+    .single();
+  
+  if (error) throw new Error(`Failed to create site: ${error.message}`);
+  
+  return {
+    id: data.id,
+    name: data.name,
+    code: data.code,
+    address: data.address,
+    createdAt: data.created_at,
+  };
+}
+
+export async function updateSiteSupabase(
+  siteId: string,
+  input: { name: string; code: string; address: string },
+): Promise<void> {
+  const supabase = await createServerSupabase();
+  
+  const { error } = await supabase
+    .from("sites")
+    .update({
+      name: input.name.trim(),
+      code: input.code.trim().toUpperCase(),
+      address: input.address.trim(),
+    })
+    .eq("id", siteId);
+  
+  if (error) throw new Error(`Failed to update site: ${error.message}`);
+}
+
+export async function getSiteSupabase(siteId: string): Promise<import("@/lib/types").Site | null> {
+  const supabase = await createServerSupabase();
+  
+  const { data, error } = await supabase
+    .from("sites")
+    .select("*")
+    .eq("id", siteId)
+    .maybeSingle();
+  
+  if (error) throw new Error(`Failed to get site: ${error.message}`);
+  if (!data) return null;
+  
+  return {
+    id: data.id,
+    name: data.name,
+    code: data.code,
+    address: data.address,
+    createdAt: data.created_at,
+  };
+}
+
+export async function loadStateFromSupabase(): Promise<import("@/lib/types").StoreState> {
+  const supabase = await createServerSupabase();
+  
+  const [
+    sitesResult,
+    profilesResult,
+    membershipsResult,
+    yearsResult,
+    termsResult,
+    gradeLevelsResult,
+    scalesResult,
+    marksResult,
+    templatesResult,
+    templateGradeLevelsResult,
+    sectionsResult,
+    itemsResult,
+    studentsResult,
+    coursesResult,
+    courseTeachersResult,
+    enrollmentsResult,
+    gradesResult,
+    attendanceResult,
+  ] = await Promise.all([
+    supabase.from("sites").select("*"),
+    supabase.from("profiles").select("*"),
+    supabase.from("site_memberships").select("*"),
+    supabase.from("academic_years").select("*"),
+    supabase.from("terms").select("*"),
+    supabase.from("grade_levels").select("*").order("sort_order"),
+    supabase.from("grade_scales").select("*"),
+    supabase.from("grade_scale_marks").select("*"),
+    supabase.from("report_card_templates").select("*"),
+    supabase.from("template_grade_levels").select("*"),
+    supabase.from("template_sections").select("*"),
+    supabase.from("template_items").select("*"),
+    supabase.from("students").select("*"),
+    supabase.from("courses").select("*"),
+    supabase.from("course_teachers").select("*"),
+    supabase.from("enrollments").select("*"),
+    supabase.from("grades").select("*"),
+    supabase.from("attendance").select("*"),
+  ]);
+  
+  if (sitesResult.error) throw new Error(`Failed to load sites: ${sitesResult.error.message}`);
+  if (profilesResult.error) throw new Error(`Failed to load profiles: ${profilesResult.error.message}`);
+  if (membershipsResult.error) throw new Error(`Failed to load memberships: ${membershipsResult.error.message}`);
+  if (yearsResult.error) throw new Error(`Failed to load years: ${yearsResult.error.message}`);
+  if (termsResult.error) throw new Error(`Failed to load terms: ${termsResult.error.message}`);
+  if (gradeLevelsResult.error) throw new Error(`Failed to load grade levels: ${gradeLevelsResult.error.message}`);
+  if (scalesResult.error) throw new Error(`Failed to load scales: ${scalesResult.error.message}`);
+  if (marksResult.error) throw new Error(`Failed to load marks: ${marksResult.error.message}`);
+  if (templatesResult.error) throw new Error(`Failed to load templates: ${templatesResult.error.message}`);
+  if (templateGradeLevelsResult.error) throw new Error(`Failed to load template grade levels: ${templateGradeLevelsResult.error.message}`);
+  if (sectionsResult.error) throw new Error(`Failed to load sections: ${sectionsResult.error.message}`);
+  if (itemsResult.error) throw new Error(`Failed to load items: ${itemsResult.error.message}`);
+  if (studentsResult.error) throw new Error(`Failed to load students: ${studentsResult.error.message}`);
+  if (coursesResult.error) throw new Error(`Failed to load courses: ${coursesResult.error.message}`);
+  if (courseTeachersResult.error) throw new Error(`Failed to load course teachers: ${courseTeachersResult.error.message}`);
+  if (enrollmentsResult.error) throw new Error(`Failed to load enrollments: ${enrollmentsResult.error.message}`);
+  if (gradesResult.error) throw new Error(`Failed to load grades: ${gradesResult.error.message}`);
+  if (attendanceResult.error) throw new Error(`Failed to load attendance: ${attendanceResult.error.message}`);
+  
+  return {
+    sites: sitesResult.data.map((row) => ({
+      id: row.id,
+      name: row.name,
+      code: row.code,
+      address: row.address,
+      createdAt: row.created_at,
+    })),
+    profiles: profilesResult.data.map((row) => ({
+      id: row.id,
+      email: row.email,
+      fullName: row.full_name,
+      isSystemAdmin: row.is_system_admin,
+    })),
+    memberships: membershipsResult.data.map((row) => ({
+      id: row.id,
+      profileId: row.profile_id,
+      siteId: row.site_id,
+      role: row.role as import("@/lib/types").SiteRole,
+    })),
+    years: yearsResult.data.map((row) => ({
+      id: row.id,
+      name: row.name,
+      startDate: row.start_date,
+      endDate: row.end_date,
+      termStructure: row.term_structure as import("@/lib/types").TermStructure,
+    })),
+    terms: termsResult.data.map((row) => ({
+      id: row.id,
+      academicYearId: row.academic_year_id,
+      siteId: row.site_id,
+      sortOrder: row.sort_order,
+      nameEn: row.name_en,
+      nameEs: row.name_es,
+      startDate: row.start_date,
+      endDate: row.end_date,
+    })),
+    gradeLevels: gradeLevelsResult.data.map((row) => ({
+      id: row.id,
+      code: row.code,
+      nameEn: row.name_en,
+      nameEs: row.name_es,
+      sortOrder: row.sort_order,
+    })),
+    scales: scalesResult.data.map((row) => ({
+      id: row.id,
+      name: row.name,
+    })),
+    marks: marksResult.data.map((row) => ({
+      id: row.id,
+      scaleId: row.scale_id,
+      code: row.code,
+      labelEn: row.label_en,
+      labelEs: row.label_es,
+      sortOrder: row.sort_order,
+      isPassing: row.is_passing,
+    })),
+    templates: templatesResult.data.map((row) => ({
+      id: row.id,
+      academicYearId: row.academic_year_id,
+      gradeScaleId: row.grade_scale_id,
+      name: row.name,
+      status: row.status as "draft" | "published",
+      layout: row.layout,
+      locale: row.locale as import("@/lib/types").Locale,
+      html: row.html,
+      sourceTemplateId: row.source_template_id || undefined,
+      termStructure: row.term_structure as import("@/lib/types").TermStructure,
+    })),
+    templateGradeLevels: templateGradeLevelsResult.data.map((row) => ({
+      templateId: row.template_id,
+      gradeLevelId: row.grade_level_id,
+    })),
+    sections: sectionsResult.data.map((row) => ({
+      id: row.id,
+      templateId: row.template_id,
+      sortOrder: row.sort_order,
+      titleEn: row.title_en,
+      titleEs: row.title_es,
+      gradedBy: (row.graded_by === "specialist" ? "specialist" : "homeroom") as import("@/lib/types").SectionGradedBy,
+    })),
+    items: itemsResult.data.map((row) => ({
+      id: row.id,
+      sectionId: row.section_id,
+      sortOrder: row.sort_order,
+      titleEn: row.title_en,
+      titleEs: row.title_es,
+      itemType: row.item_type as import("@/lib/types").ItemType,
+      maxChars: row.max_chars,
+      printCode: row.print_code,
+      gradeScaleId: row.grade_scale_id,
+    })),
+    students: studentsResult.data.map((row) => ({
+      id: row.id,
+      siteId: row.site_id,
+      studentNumber: row.student_number,
+      firstName: row.first_name,
+      lastName: row.last_name,
+      preferredName: row.preferred_name,
+      gradeLevelId: row.grade_level_id,
+      homeLanguage: row.home_language as "en" | "es",
+    })),
+    courses: coursesResult.data.map((row) => ({
+      id: row.id,
+      siteId: row.site_id,
+      academicYearId: row.academic_year_id,
+      gradeLevelId: row.grade_level_id,
+      templateId: row.template_id,
+      name: row.name,
+    })),
+    courseTeachers: courseTeachersResult.data.map((row) => ({
+      id: row.id,
+      courseId: row.course_id,
+      profileId: row.profile_id,
+      canGrade: row.can_grade,
+      canPrint: row.can_print,
+      gradesHomeroom: row.grades_homeroom,
+      sectionIds: row.section_ids || [],
+    })),
+    enrollments: enrollmentsResult.data.map((row) => ({
+      id: row.id,
+      courseId: row.course_id,
+      studentId: row.student_id,
+    })),
+    grades: gradesResult.data.map((row) => ({
+      id: row.id,
+      enrollmentId: row.enrollment_id,
+      termId: row.term_id,
+      templateItemId: row.template_item_id,
+      markId: row.mark_id,
+      comment: row.comment || "",
+    })),
+    attendance: attendanceResult.data.map((row) => ({
+      id: row.id,
+      enrollmentId: row.enrollment_id,
+      termId: row.term_id,
+      absences: row.absences,
+      tardies: row.tardies,
+    })),
+  };
+}
