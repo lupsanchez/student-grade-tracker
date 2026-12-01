@@ -87,8 +87,29 @@ export async function ensureAuthUser(
     if (inviteError) {
       if (inviteError.message.toLowerCase().includes("already exists") || 
           inviteError.message.toLowerCase().includes("already registered")) {
-        const retryListResult = await adminClient.auth.admin.listUsers();
-        const retryUser = retryListResult.data?.users.find(u => u.email?.toLowerCase() === normalizedEmail);
+        let retryUser = null;
+        let retryPage = 1;
+        
+        while (true) {
+          const { data: retryListResult, error: retryListError } = await adminClient.auth.admin.listUsers({
+            page: retryPage,
+            perPage,
+          });
+
+          if (retryListError) {
+            return { success: false, reason: "User exists but could not retrieve ID" };
+          }
+
+          const found = retryListResult.users.find(u => u.email?.toLowerCase() === normalizedEmail);
+          if (found) {
+            retryUser = found;
+            break;
+          }
+          
+          if (retryListResult.users.length < perPage) break;
+          retryPage++;
+        }
+        
         if (retryUser) {
           return { success: true, action: "linked", userId: retryUser.id };
         }

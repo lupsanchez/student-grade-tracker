@@ -89,7 +89,7 @@ export async function GET(request: Request) {
       const printed = courseForPrintDocument(
         card.course,
         document,
-        card.grades,
+        card.grades.filter((g) => g.termId === card.term.id),
       );
       return {
         locale: printed.locale,
