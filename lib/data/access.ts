@@ -82,7 +82,10 @@ export function canViewCourse(
   const course = state.courses.find((c) => c.id === courseId);
   if (!course) return false;
   if (user.isSystemAdmin) return true;
-  if (user.memberships.some((m) => m.siteId === course.siteId)) return true;
+  const isSiteAdmin = user.memberships.some(
+    (m) => m.siteId === course.siteId && m.role === "site_admin",
+  );
+  if (isSiteAdmin) return true;
   return state.courseTeachers.some(
     (t) => t.courseId === courseId && t.profileId === user.id,
   );
