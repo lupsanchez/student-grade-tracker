@@ -83,9 +83,26 @@ This is the **recommended mode** when Supabase is already set up, so bugs surfac
 
 **Available accounts:**
 
-The seeded Demo Academy accounts (`demo@studentreportcards.com` admin, `teacher@demo.academy` teacher) can be used for testing. Contact the team for login credentials.
+The seeded **Live Demo School** accounts (`demo@studentreportcards.com` admin, `teacher@demo.academy` teacher by default) can be used for testing. Contact the team for login credentials, or set the one-click demo env vars below.
 
-⚠️ **Important:** There is currently only one Supabase project shared between local development, preview deployments, and production (studentreportcards.com). This means local Supabase mode and preview deployments **read and WRITE the live production database**. Use only the **Demo Academy** site for testing. Consider setting up a separate Supabase dev project or database branch for safer local development.
+### Live Demo School (one-click sandbox)
+
+Production and preview deployments can offer **Try Live Demo as Admin** / **Try Live Demo as Teacher** on `/` and `/login`. Staff open the main site link and land in the Live Demo School sandbox without typing a password.
+
+Set these **server-only** variables in Vercel (Preview + Production). Do **not** use `NEXT_PUBLIC_` — passwords must never ship to the browser.
+
+| Variable | Purpose |
+| --- | --- |
+| `DEMO_ADMIN_EMAIL` | Optional. Defaults to `demo@studentreportcards.com` |
+| `DEMO_TEACHER_EMAIL` | Optional. Defaults to `teacher@demo.academy` |
+| `DEMO_ADMIN_PASSWORD` | Required to show the Admin one-click button (Supabase mode) |
+| `DEMO_TEACHER_PASSWORD` | Required to show the Teacher one-click button (Supabase mode) |
+
+If a password is missing, that role’s button is hidden (the app does not crash). In local demo mode (`ENABLE_DEMO_MODE=true` without Supabase), one-click uses the seeded local admin/teacher accounts automatically.
+
+While signed in as a Live Demo School account, the app shows a compact banner with **Switch to Admin/Teacher** and **Sign out**.
+
+⚠️ **Important:** There is currently only one Supabase project shared between local development, preview deployments, and production (studentreportcards.com). This means local Supabase mode and preview deployments **read and WRITE the live production database**. Use only the **Live Demo School / Demo Academy** site for testing. Consider setting up a separate Supabase dev project or database branch for safer local development.
 
 ### Testing changes
 

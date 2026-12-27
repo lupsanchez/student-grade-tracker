@@ -93,11 +93,13 @@ export function AppShell({
   user,
   sites,
   sidebarPref,
+  banner,
   children,
 }: {
   user: SessionUser;
   sites: Site[];
   sidebarPref: SidebarPref;
+  banner?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -175,6 +177,7 @@ export function AppShell({
         {sidebar}
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
+        {banner}
         <header className="flex items-center gap-3 border-b border-border bg-card/80 px-4 py-2.5 backdrop-blur md:px-6">
           <Sheet>
             <SheetTrigger className="inline-flex size-8 items-center justify-center rounded-lg md:hidden">

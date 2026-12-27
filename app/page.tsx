@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSessionUser, homePath } from "@/lib/auth/session";
+import { getLiveDemoAvailability } from "@/lib/auth/live-demo";
+import { LiveDemoButtons } from "@/components/live-demo-buttons";
 import { buttonVariants } from "@/components/ui/button";
 import { GraduationCap, FileText, Upload, Users, Shield, Printer } from "lucide-react";
 
@@ -24,18 +26,25 @@ export default async function HomePage() {
     redirect(homePath(user));
   }
 
+  const demo = getLiveDemoAvailability();
+
   return (
     <div className="flex min-h-full flex-col">
       <header className="border-b border-border bg-card">
         <div className="mx-auto max-w-7xl px-4 py-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <GraduationCap className="size-8 text-primary" />
               <h1 className="font-heading text-2xl">Student Report Cards</h1>
             </div>
-            <Link href="/login" className={buttonVariants()}>
-              Sign in
-            </Link>
+            <div className="flex flex-wrap items-center gap-2">
+              {demo.any ? (
+                <LiveDemoButtons admin={demo.admin} teacher={demo.teacher} size="sm" />
+              ) : null}
+              <Link href="/login" className={buttonVariants({ variant: "outline", size: "sm" })}>
+                Sign in
+              </Link>
+            </div>
           </div>
         </div>
       </header>
@@ -54,9 +63,28 @@ export default async function HomePage() {
                 K-12 schools and academies with secure, role-based access for
                 administrators and teachers.
               </p>
-              <div className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
-                <Link href="/login" className={buttonVariants({ size: "lg" })}>
-                  Get started
+              <div className="mt-10 flex flex-col items-center justify-center gap-4">
+                {demo.any ? (
+                  <div className="w-full max-w-xl space-y-3">
+                    <p className="text-sm font-medium text-muted-foreground">
+                      Live Demo School sandbox — try the app instantly
+                    </p>
+                    <LiveDemoButtons
+                      admin={demo.admin}
+                      teacher={demo.teacher}
+                      size="lg"
+                      className="justify-center"
+                    />
+                  </div>
+                ) : null}
+                <Link
+                  href="/login"
+                  className={buttonVariants({
+                    size: "lg",
+                    variant: demo.any ? "outline" : "default",
+                  })}
+                >
+                  {demo.any ? "Sign in with your school account" : "Get started"}
                 </Link>
               </div>
             </div>
