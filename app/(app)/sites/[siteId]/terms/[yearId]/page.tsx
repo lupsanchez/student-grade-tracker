@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { createSiteTermsAction, updateTermAction } from "@/lib/actions/mutations";
+import { ensureSiteAdminAccess, getSessionUser } from "@/lib/auth/session";
 import { getSite, getSiteYear } from "@/lib/data/repo";
 import { TERM_STRUCTURE_NAMES } from "@/lib/data/terms";
 import { formatDate } from "@/lib/format";
@@ -15,6 +16,8 @@ export default async function SiteYearTermsPage({
   params: Promise<{ siteId: string; yearId: string }>;
 }) {
   const { siteId, yearId } = await params;
+  const user = await getSessionUser();
+  ensureSiteAdminAccess(user, siteId);
   const site = await getSite(siteId);
   let data;
   try {

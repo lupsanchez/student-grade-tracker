@@ -71,13 +71,19 @@ function districtNav(): NavEntry[] {
   ];
 }
 
-function siteNav(siteId: string): NavItem[] {
+function siteAdminNav(siteId: string): NavItem[] {
   return [
     { href: `/sites/${siteId}`, label: "Overview", icon: LayoutDashboard },
     { href: `/sites/${siteId}/students`, label: "Students", icon: Users },
     { href: `/sites/${siteId}/staff`, label: "Staff", icon: UsersRound },
     { href: `/sites/${siteId}/terms`, label: "Terms", icon: CalendarRange },
     { href: `/sites/${siteId}/courses`, label: "Courses", icon: BookOpen },
+  ];
+}
+
+function siteTeacherNav(siteId: string): NavItem[] {
+  return [
+    { href: `/sites/${siteId}`, label: "My classes", icon: BookOpen },
   ];
 }
 
@@ -113,6 +119,11 @@ export function AppShell({
   const currentSiteId = siteMatch?.[1] ?? courseSiteHint?.id ?? user.memberships[0]?.siteId;
   const currentSite = sites.find((s) => s.id === currentSiteId);
   const showDistrict = user.isSystemAdmin;
+  const canManageCurrentSite = Boolean(
+    currentSite &&
+      (user.isSystemAdmin ||
+        user.memberships.some((m) => m.siteId === currentSite.id && m.role === "site_admin")),
+  );
   const flyout = pref.collapsed && hovering;
   const showFull = !pref.collapsed || flyout;
   const homeHref = user.isSystemAdmin ? "/district" : currentSite ? `/sites/${currentSite.id}` : "/";
@@ -143,6 +154,7 @@ export function AppShell({
       user={user}
       currentSite={currentSite}
       showDistrict={showDistrict}
+      canManageCurrentSite={canManageCurrentSite}
       pathname={pathname}
       homeHref={homeHref}
       onToggleCollapsed={() =>
@@ -194,6 +206,7 @@ export function AppShell({
                 user={user}
                 currentSite={currentSite}
                 showDistrict={showDistrict}
+                canManageCurrentSite={canManageCurrentSite}
                 pathname={pathname}
                 homeHref={homeHref}
               />
@@ -235,6 +248,7 @@ function SidebarBody({
   user,
   currentSite,
   showDistrict,
+  canManageCurrentSite,
   pathname,
   homeHref,
   onToggleCollapsed,
@@ -246,16 +260,25 @@ function SidebarBody({
   user: SessionUser;
   currentSite?: Site;
   showDistrict: boolean;
+  canManageCurrentSite: boolean;
   pathname: string;
   homeHref: string;
   onToggleCollapsed?: () => void;
   onTogglePinned?: () => void;
 }) {
+  const siteRole = currentSite
+    ? user.memberships.find((m) => m.siteId === currentSite.id)?.role
+    : user.memberships[0]?.role;
   const role = user.isSystemAdmin
     ? "System administrator"
-    : user.memberships[0]?.role === "site_admin"
+    : siteRole === "site_admin"
       ? "Site administrator"
       : "Teacher";
+  const schoolNav = currentSite
+    ? canManageCurrentSite
+      ? siteAdminNav(currentSite.id)
+      : siteTeacherNav(currentSite.id)
+    : [];
 
   return (
     <div className="flex h-full flex-col">
@@ -331,7 +354,7 @@ function SidebarBody({
               </p>
             )}
             <nav className="flex flex-col gap-0.5">
-              {siteNav(currentSite.id).map((item) => (
+              {schoolNav.map((item) => (
                 <SideLink
                   key={item.href}
                   item={item}

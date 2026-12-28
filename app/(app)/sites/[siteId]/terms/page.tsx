@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
+import { ensureSiteAdminAccess, getSessionUser } from "@/lib/auth/session";
 import { getSite, listSiteYears } from "@/lib/data/repo";
 import { TERM_STRUCTURE_NAMES } from "@/lib/data/terms";
 import { formatDate } from "@/lib/format";
@@ -11,6 +12,8 @@ export default async function SiteTermsPage({
   params: Promise<{ siteId: string }>;
 }) {
   const { siteId } = await params;
+  const user = await getSessionUser();
+  ensureSiteAdminAccess(user, siteId);
   const [site, years] = await Promise.all([getSite(siteId), listSiteYears(siteId)]);
 
   return (

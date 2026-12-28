@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CsvImportDialog } from "@/components/csv-import-dialog";
 import { createCourseAction } from "@/lib/actions/mutations";
-import { getSessionUser } from "@/lib/auth/session";
+import { ensureSiteAdminAccess, getSessionUser } from "@/lib/auth/session";
 import { getSite, listCourses, listGradeLevels, listYears } from "@/lib/data/repo";
 
 export default async function CoursesPage({
@@ -22,16 +22,15 @@ export default async function CoursesPage({
   params: Promise<{ siteId: string }>;
 }) {
   const { siteId } = await params;
-  const [site, courses, years, levels, user] = await Promise.all([
+  const user = await getSessionUser();
+  ensureSiteAdminAccess(user, siteId);
+  const [site, courses, years, levels] = await Promise.all([
     getSite(siteId),
     listCourses(siteId),
     listYears(),
     listGradeLevels(),
-    getSessionUser(),
   ]);
-  const canImport =
-    user?.isSystemAdmin ||
-    user?.memberships.some((m) => m.siteId === siteId && m.role === "site_admin");
+  const canImport = true;
 
   return (
     <div>
