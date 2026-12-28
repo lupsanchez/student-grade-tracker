@@ -76,27 +76,27 @@ export async function GET(request: Request) {
     if (!preview.canPrint) {
       return new Response("You cannot print this class.", { status: 403 });
     }
-    
-    const { cards: printCards } = await getPrintCards({
+
+    const { cards: printCards, terms } = await getPrintCards({
       courseId,
       termId,
       studentId,
       locale,
       printTemplateId: document.id,
     });
-    
+
+    // Built-in PDF: cumulative multi-term columns for the school year.
+    // Custom HTML templates keep their own merge path above.
     const cards: ReportCardInput[] = printCards.map((card) => {
-      const printed = courseForPrintDocument(
-        card.course,
-        document,
-        card.grades.filter((g) => g.termId === card.term.id),
-      );
+      const printed = courseForPrintDocument(card.course, document, card.grades);
       return {
         locale: printed.locale,
         course: printed.course,
         term: card.term,
+        terms,
         student: card.student,
         grades: printed.grades,
+        attendance: card.attendance,
       };
     });
 
@@ -110,7 +110,7 @@ export async function GET(request: Request) {
       cards.length === 1
         ? `${first.student.lastName}-${first.student.firstName}`
         : first.course.name.replace(/\s+/g, "-");
-    const filename = `report-card-${who}-${first.term.nameEn}-${locale}.pdf`.replace(
+    const filename = `report-card-${who}-${first.course.year.name}-${locale}.pdf`.replace(
       /[^\w.-]+/g,
       "_",
     );
