@@ -9,6 +9,7 @@ import {
   PDF_CONTENT_WIDTH,
   TITLE_PT,
 } from "@/lib/data/layout";
+import { ensurePdfFonts, PDF_SANS } from "@/lib/pdf/fonts";
 import type {
   CourseDetail,
   Grade,
@@ -19,6 +20,7 @@ import type {
 } from "@/lib/types";
 
 function buildStyles(layout: TemplateLayout) {
+  ensurePdfFonts();
   const { colors, type, table } = layout;
   const titleSize = TITLE_PT[type.titleSize];
   const bodySize = BODY_PT[type.bodySize];
@@ -36,7 +38,8 @@ function buildStyles(layout: TemplateLayout) {
         paddingBottom: 40,
         paddingHorizontal: 40,
         fontSize: bodySize,
-        fontFamily: "Helvetica",
+        fontFamily: PDF_SANS,
+        fontWeight: 400,
         color: colors.ink,
         backgroundColor: colors.page,
       },
@@ -49,7 +52,8 @@ function buildStyles(layout: TemplateLayout) {
       },
       title: {
         fontSize: titleSize,
-        fontFamily: "Times-Bold",
+        fontFamily: PDF_SANS,
+        fontWeight: 700,
         marginBottom: 2,
         color: colors.ink,
       },
@@ -85,12 +89,14 @@ function buildStyles(layout: TemplateLayout) {
       },
       metaValue: {
         fontSize: bodySize,
-        fontFamily: "Helvetica-Bold",
+        fontFamily: PDF_SANS,
+        fontWeight: 700,
         color: colors.ink,
       },
       sectionTitle: {
         fontSize: bodySize,
-        fontFamily: "Helvetica-Bold",
+        fontFamily: PDF_SANS,
+        fontWeight: 700,
         backgroundColor: colors.band,
         color: bandFg,
         paddingVertical: 5,
@@ -115,7 +121,8 @@ function buildStyles(layout: TemplateLayout) {
       itemMark: {
         width: markWidth,
         textAlign: "right",
-        fontFamily: "Helvetica-Bold",
+        fontFamily: PDF_SANS,
+        fontWeight: 700,
         fontSize: bodySize,
       },
       comment: {

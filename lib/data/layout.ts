@@ -27,11 +27,11 @@ export function defaultLayout(): TemplateLayout {
       bodySize: "md",
     },
     colors: {
-      page: "#f7f4ee",
-      ink: "#1f2a44",
-      band: "#eef2f7",
-      border: "#c9d0dc",
-      accent: "#3d4f7a",
+      page: "#ffffff",
+      ink: "#0f172a",
+      band: "#f1f5f9",
+      border: "#e2e8f0",
+      accent: "#1e2f4d",
     },
     table: {
       showMarkCode: true,
