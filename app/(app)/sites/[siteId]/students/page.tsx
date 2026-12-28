@@ -20,7 +20,7 @@ import {
 } from "@/components/ui/table";
 import { CsvImportDialog } from "@/components/csv-import-dialog";
 import { createStudentAction } from "@/lib/actions/mutations";
-import { getSessionUser } from "@/lib/auth/session";
+import { ensureSiteAdminAccess, getSessionUser } from "@/lib/auth/session";
 import { getSite, listGradeLevels, listStudents } from "@/lib/data/repo";
 import { gradeLabel, studentName } from "@/lib/format";
 
@@ -30,15 +30,14 @@ export default async function StudentsPage({
   params: Promise<{ siteId: string }>;
 }) {
   const { siteId } = await params;
-  const [site, students, levels, user] = await Promise.all([
+  const user = await getSessionUser();
+  ensureSiteAdminAccess(user, siteId);
+  const [site, students, levels] = await Promise.all([
     getSite(siteId),
     listStudents(siteId),
     listGradeLevels(),
-    getSessionUser(),
   ]);
-  const canImport =
-    user?.isSystemAdmin ||
-    user?.memberships.some((m) => m.siteId === siteId && m.role === "site_admin");
+  const canImport = true;
 
   return (
     <div>

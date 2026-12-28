@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/table";
 import { CsvImportDialog } from "@/components/csv-import-dialog";
 import { addStaffAction } from "@/lib/actions/mutations";
-import { getSessionUser } from "@/lib/auth/session";
+import { ensureSiteAdminAccess, getSessionUser } from "@/lib/auth/session";
 import { getSite, listStaff } from "@/lib/data/repo";
 
 export default async function StaffPage({
@@ -30,14 +30,10 @@ export default async function StaffPage({
   params: Promise<{ siteId: string }>;
 }) {
   const { siteId } = await params;
-  const [site, staff, user] = await Promise.all([
-    getSite(siteId),
-    listStaff(siteId),
-    getSessionUser(),
-  ]);
-  const canImport =
-    user?.isSystemAdmin ||
-    user?.memberships.some((m) => m.siteId === siteId && m.role === "site_admin");
+  const user = await getSessionUser();
+  ensureSiteAdminAccess(user, siteId);
+  const [site, staff] = await Promise.all([getSite(siteId), listStaff(siteId)]);
+  const canImport = true;
 
   return (
     <div>

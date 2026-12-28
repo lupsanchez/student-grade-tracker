@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { CsvImportDialog } from "@/components/csv-import-dialog";
 import { setEnrollmentsAction, setTeachersAction } from "@/lib/actions/mutations";
+import { ensureSiteAdminAccess, getSessionUser } from "@/lib/auth/session";
 import { getCourse, listStaff, listStudents } from "@/lib/data/repo";
 import { isSpecialistSection } from "@/lib/data/access";
 import { sectionTitle } from "@/lib/data/template-doc";
@@ -15,6 +16,9 @@ export default async function CourseSetupPage({
   params: Promise<{ siteId: string; courseId: string }>;
 }) {
   const { siteId, courseId } = await params;
+  const user = await getSessionUser();
+  ensureSiteAdminAccess(user, siteId);
+
   let course;
   try {
     course = await getCourse(courseId);

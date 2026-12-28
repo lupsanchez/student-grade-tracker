@@ -2,6 +2,7 @@ import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { canManageSite, getSessionUser } from "@/lib/auth/session";
 import { siteOverview } from "@/lib/data/repo";
 
 export default async function SiteHomePage({
@@ -10,7 +11,46 @@ export default async function SiteHomePage({
   params: Promise<{ siteId: string }>;
 }) {
   const { siteId } = await params;
+  const user = await getSessionUser();
   const data = await siteOverview(siteId);
+  const isAdmin = Boolean(user && canManageSite(user, siteId));
+
+  if (!isAdmin) {
+    return (
+      <div>
+        <PageHeader
+          eyebrow={data.site.name}
+          title="My classes"
+          description="Open a class assigned to you to enter grades, review attendance, or print report cards."
+        />
+        {data.courses.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            You are not assigned to any classes at this school yet. Ask a site administrator to add
+            you to a course.
+          </p>
+        ) : (
+          <div className="grid gap-2">
+            {data.courses.map((course) => (
+              <Link
+                key={course.id}
+                href={`/sites/${siteId}/courses/${course.id}/gradebook`}
+                className="flex flex-col justify-between gap-1 rounded-xl border border-border bg-card px-4 py-3 hover:bg-muted/50 sm:flex-row sm:items-center"
+              >
+                <div>
+                  <p className="font-medium">{course.name}</p>
+                  <p className="text-sm text-muted-foreground">
+                    {course.gradeLevel.nameEn} · {course.year.name} · {course.enrollments.length}{" "}
+                    students
+                  </p>
+                </div>
+                <span className="text-sm text-primary">Open gradebook</span>
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div>

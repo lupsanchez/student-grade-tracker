@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
+import { canManageSite, getSessionUser } from "@/lib/auth/session";
 import { getGradebook, listPrintDocuments } from "@/lib/data/repo";
 import { hasHtmlTemplate, localeLabel } from "@/lib/data/template-doc";
 import { studentName } from "@/lib/format";
@@ -15,8 +16,10 @@ export default async function SiteReportCardsPage({
 }) {
   const { siteId, courseId } = await params;
   const { term } = await searchParams;
+  const user = await getSessionUser();
   const book = await getGradebook(courseId, term);
   if (book.course.siteId !== siteId) notFound();
+  const isAdmin = Boolean(user && canManageSite(user, siteId));
   const termId = book.term.id;
   const documents = await listPrintDocuments(courseId);
 
@@ -41,12 +44,20 @@ export default async function SiteReportCardsPage({
             : "Print uses the district template for that language. Add another language from the template editor."
         }
         actions={
-          <Link
-            href={`/sites/${siteId}/courses/${courseId}/gradebook?term=${termId}`}
-            className="text-sm text-primary hover:underline"
-          >
-            Back to gradebook
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            <Link
+              href={`/sites/${siteId}`}
+              className="text-sm text-muted-foreground hover:underline"
+            >
+              {isAdmin ? "Back to school" : "My classes"}
+            </Link>
+            <Link
+              href={`/sites/${siteId}/courses/${courseId}/gradebook?term=${termId}`}
+              className="text-sm text-primary hover:underline"
+            >
+              Back to gradebook
+            </Link>
+          </div>
         }
       />
 

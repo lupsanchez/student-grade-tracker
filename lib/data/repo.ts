@@ -266,7 +266,7 @@ export async function listYearSiteCalendars(yearId: string) {
 
 export async function listSiteYears(siteId: string) {
   const user = await requireUser();
-  assertSiteView(user, siteId);
+  assertSiteAdmin(user, siteId);
   
   if (isSupabaseConfigured()) {
     const { loadStateFromSupabase } = await import("@/lib/data/supabase-repo");
@@ -300,7 +300,7 @@ export async function listSiteYears(siteId: string) {
 
 export async function getSiteYear(siteId: string, yearId: string) {
   const user = await requireUser();
-  assertSiteView(user, siteId);
+  assertSiteAdmin(user, siteId);
   
   if (isSupabaseConfigured()) {
     const { loadStateFromSupabase } = await import("@/lib/data/supabase-repo");
@@ -1198,7 +1198,7 @@ export async function moveItem(itemId: string, direction: "up" | "down") {
 
 export async function listStudents(siteId: string) {
   const user = await requireUser();
-  assertSiteView(user, siteId);
+  assertSiteAdmin(user, siteId);
   
   if (isSupabaseConfigured()) {
     return listStudentsSupabase(siteId);
@@ -1270,7 +1270,7 @@ export async function updateStudent(
 
 export async function listStaff(siteId: string) {
   const user = await requireUser();
-  assertSiteView(user, siteId);
+  assertSiteAdmin(user, siteId);
   
   if (isSupabaseConfigured()) {
     return listStaffSupabase(siteId);
@@ -1334,35 +1334,20 @@ export async function addStaff(
 
 export async function listCourses(siteId: string) {
   const user = await requireUser();
-  assertSiteView(user, siteId);
+  assertSiteAdmin(user, siteId);
   
   if (isSupabaseConfigured()) {
     const { loadStateFromSupabase } = await import("@/lib/data/supabase-repo");
     const state = await loadStateFromSupabase();
-    const isAdmin = user.isSystemAdmin || user.memberships.some((m) => m.siteId === siteId && m.role === "site_admin");
-    
-    const courses = isAdmin
-      ? state.courses.filter((c) => c.siteId === siteId)
-      : state.courses.filter(
-          (c) =>
-            c.siteId === siteId &&
-            state.courseTeachers.some((t) => t.courseId === c.id && t.profileId === user.id),
-        );
-    
-    return courses
+    return state.courses
+      .filter((c) => c.siteId === siteId)
       .map((c) => hydrateCourse(state, c.id))
       .filter((c): c is NonNullable<typeof c> => Boolean(c));
   }
   
   const state = loadState();
-  const courses = user.isSystemAdmin || user.memberships.some((m) => m.siteId === siteId && m.role === "site_admin")
-    ? state.courses.filter((c) => c.siteId === siteId)
-    : state.courses.filter(
-        (c) =>
-          c.siteId === siteId &&
-          state.courseTeachers.some((t) => t.courseId === c.id && t.profileId === user.id),
-      );
-  return courses
+  return state.courses
+    .filter((c) => c.siteId === siteId)
     .map((c) => hydrateCourse(state, c.id))
     .filter((c): c is NonNullable<typeof c> => Boolean(c));
 }
@@ -1985,15 +1970,26 @@ export async function siteOverview(siteId: string) {
           state.courseTeachers.some((t) => t.courseId === c.id && t.profileId === user.id),
         );
     const staff = state.memberships.filter((m) => m.siteId === siteId);
+    const hydrated = courses
+      .map((c) => hydrateCourse(state, c.id))
+      .filter((c): c is NonNullable<typeof c> => Boolean(c));
+    if (!isAdmin) {
+      return {
+        site,
+        studentCount: 0,
+        courseCount: hydrated.length,
+        teacherCount: 0,
+        adminCount: 0,
+        courses: hydrated,
+      };
+    }
     return {
       site,
       studentCount: students.length,
       courseCount: allCourses.length,
       teacherCount: staff.filter((m) => m.role === "teacher").length,
       adminCount: staff.filter((m) => m.role === "site_admin").length,
-      courses: courses
-        .map((c) => hydrateCourse(state, c.id))
-        .filter((c): c is NonNullable<typeof c> => Boolean(c)),
+      courses: hydrated,
     };
   }
   
@@ -2011,15 +2007,26 @@ export async function siteOverview(siteId: string) {
         state.courseTeachers.some((t) => t.courseId === c.id && t.profileId === user.id),
       );
   const staff = state.memberships.filter((m) => m.siteId === siteId);
+  const hydrated = courses
+    .map((c) => hydrateCourse(state, c.id))
+    .filter((c): c is NonNullable<typeof c> => Boolean(c));
+  if (!isAdmin) {
+    return {
+      site,
+      studentCount: 0,
+      courseCount: hydrated.length,
+      teacherCount: 0,
+      adminCount: 0,
+      courses: hydrated,
+    };
+  }
   return {
     site,
     studentCount: students.length,
     courseCount: allCourses.length,
     teacherCount: staff.filter((m) => m.role === "teacher").length,
     adminCount: staff.filter((m) => m.role === "site_admin").length,
-    courses: courses
-      .map((c) => hydrateCourse(state, c.id))
-      .filter((c): c is NonNullable<typeof c> => Boolean(c)),
+    courses: hydrated,
   };
 }
 
