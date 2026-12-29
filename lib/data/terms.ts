@@ -20,6 +20,35 @@ const STRUCTURES: Record<TermStructure, TermBlueprint[]> = {
   ],
 };
 
+/** Compact column header: S1 / T2 / Q3 (locale-agnostic school codes). */
+export function shortTermLabel(term: Term, structure?: TermStructure | null): string {
+  const inferred =
+    structure ??
+    (/semester/i.test(term.nameEn)
+      ? "semester"
+      : /quarter/i.test(term.nameEn)
+        ? "quarter"
+        : "trimester");
+  const n = term.sortOrder || 1;
+  if (inferred === "semester") return `S${n}`;
+  if (inferred === "quarter") return `Q${n}`;
+  return `T${n}`;
+}
+
+/** Sample term names for Style preview when no live terms exist. */
+export function sampleTermsForStructure(structure: TermStructure): Term[] {
+  return STRUCTURES[structure].map((part, i) => ({
+    id: `sample-term-${i + 1}`,
+    academicYearId: "sample-year",
+    siteId: "sample-site",
+    sortOrder: i + 1,
+    nameEn: part.nameEn,
+    nameEs: part.nameEs,
+    startDate: "2026-08-01",
+    endDate: "2027-06-15",
+  }));
+}
+
 function addDays(iso: string, days: number) {
   const d = new Date(`${iso}T00:00:00`);
   d.setDate(d.getDate() + days);

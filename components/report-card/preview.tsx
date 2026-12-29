@@ -12,6 +12,7 @@ import {
   normalizeLayout,
   TITLE_PX,
 } from "@/lib/data/layout";
+import { sampleTermsForStructure, shortTermLabel } from "@/lib/data/terms";
 import type { Locale, TemplateDetail, TemplateLayout, TypeSize } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -22,9 +23,9 @@ const SAMPLE = {
   id: "20260001",
   grade: "Grade 3",
   school: "Maple Elementary",
-  term: "Trimester 1",
   year: "2026–27",
   course: "Grade 3 Homeroom — Shah",
+  comment: "Building reading stamina in small group.",
 };
 
 type LayoutPatch = {
@@ -83,12 +84,32 @@ export function ReportCardPreview({ template }: { template: TemplateDetail }) {
     s.items.filter((i) => i.itemType === "comment"),
   );
   const sampleMark = template.marks[1] ?? template.marks[0];
+  const sampleMarkAlt = template.marks[0] ?? sampleMark;
+  const terms = sampleTermsForStructure(template.termStructure);
+  /** Preview: earlier terms graded, later terms blank (progressive fill). */
+  const gradedTermCount = Math.max(1, Math.ceil(terms.length / 2));
+  const termLabels = terms.map((term) => shortTermLabel(term, template.termStructure)).join(" · ");
   const { colors, table } = layout;
   const titlePx = TITLE_PX[layout.type.titleSize];
   const bodyPx = BODY_PX[layout.type.bodySize];
   const muted = mixHex(colors.ink, colors.page, 0.42);
   const bandFg = isDarkHex(colors.band) ? "#ffffff" : colors.ink;
   const markPct = 100 - table.criterionWidth;
+  const termColPct = markPct / Math.max(1, terms.length);
+  const showLabelInPreview = table.showMarkLabel && terms.length < 3;
+
+  function sampleMarkText(termIndex: number) {
+    if (termIndex >= gradedTermCount) return "";
+    const mark = termIndex === 0 ? sampleMark : sampleMarkAlt;
+    if (!mark) return "";
+    const code = table.showMarkCode ? mark.code : "";
+    const label = showLabelInPreview
+      ? locale === "es"
+        ? mark.labelEs
+        : mark.labelEn
+      : "";
+    return [code, label].filter(Boolean).join(" ") || "";
+  }
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,22rem)_1fr]">
@@ -365,7 +386,7 @@ export function ReportCardPreview({ template }: { template: TemplateDetail }) {
         <div className="mb-3 flex flex-wrap gap-4" style={{ fontSize: bodyPx }}>
           {layout.headerFields.term ? (
             <span>
-              {locale === "es" ? "Periodo" : "Term"}: {SAMPLE.term}
+              {locale === "es" ? "Periodos" : "Terms"}: {termLabels}
             </span>
           ) : null}
           {layout.headerFields.year ? (
@@ -397,11 +418,34 @@ export function ReportCardPreview({ template }: { template: TemplateDetail }) {
                     : undefined
                 }
               >
+                {marksInSection.length > 0 ? (
+                  <div
+                    className={cn(
+                      "flex items-center px-2",
+                      table.density === "spacious" ? "py-2" : "py-1",
+                    )}
+                    style={{
+                      borderBottom: `1px solid ${colors.border}`,
+                      backgroundColor: mixHex(colors.band, colors.page, 0.55),
+                    }}
+                  >
+                    <span style={{ width: `${table.criterionWidth}%` }} />
+                    {terms.map((term) => (
+                      <span
+                        key={term.id}
+                        className="text-center text-[10px] font-semibold"
+                        style={{ width: `${termColPct}%`, color: muted }}
+                      >
+                        {shortTermLabel(term, template.termStructure)}
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
                 {marksInSection.map((item) => (
                   <div
                     key={item.id}
                     className={cn(
-                      "flex items-center justify-between px-2",
+                      "flex items-center px-2",
                       table.density === "spacious" ? "py-2.5" : "py-1",
                     )}
                     style={{ borderBottom: `1px solid ${colors.border}` }}
@@ -409,19 +453,15 @@ export function ReportCardPreview({ template }: { template: TemplateDetail }) {
                     <span style={{ width: `${table.criterionWidth}%`, fontSize: bodyPx }}>
                       {locale === "es" ? item.titleEs : item.titleEn}
                     </span>
-                    <span
-                      className="text-right font-semibold"
-                      style={{ width: `${markPct}%`, fontSize: bodyPx }}
-                    >
-                      {table.showMarkCode ? sampleMark?.code : ""}
-                      {table.showMarkCode && table.showMarkLabel ? "  " : ""}
-                      {table.showMarkLabel
-                        ? locale === "es"
-                          ? sampleMark?.labelEs
-                          : sampleMark?.labelEn
-                        : ""}
-                      {!table.showMarkCode && !table.showMarkLabel ? "—" : ""}
-                    </span>
+                    {terms.map((term, termIndex) => (
+                      <span
+                        key={term.id}
+                        className="text-center font-semibold"
+                        style={{ width: `${termColPct}%`, fontSize: bodyPx }}
+                      >
+                        {sampleMarkText(termIndex) || "\u00a0"}
+                      </span>
+                    ))}
                   </div>
                 ))}
               </div>
@@ -436,9 +476,14 @@ export function ReportCardPreview({ template }: { template: TemplateDetail }) {
                           </span>
                         ) : null}
                       </p>
-                      <p style={{ color: muted }}>
-                        Sample: Building reading stamina in small group.
-                      </p>
+                      {terms.slice(0, gradedTermCount).map((term) => (
+                        <div key={term.id} className="mt-1">
+                          <p className="text-[10px] font-semibold" style={{ color: muted }}>
+                            {shortTermLabel(term, template.termStructure)}
+                          </p>
+                          <p style={{ color: muted }}>Sample: {SAMPLE.comment}</p>
+                        </div>
+                      ))}
                     </div>
                   ))
                 : null}
@@ -461,7 +506,14 @@ export function ReportCardPreview({ template }: { template: TemplateDetail }) {
                     </span>
                   ) : null}
                 </p>
-                <p style={{ color: muted }}>Sample: Building reading stamina in small group.</p>
+                {terms.slice(0, gradedTermCount).map((term) => (
+                  <div key={term.id} className="mt-1">
+                    <p className="text-[10px] font-semibold" style={{ color: muted }}>
+                      {shortTermLabel(term, template.termStructure)}
+                    </p>
+                    <p style={{ color: muted }}>Sample: {SAMPLE.comment}</p>
+                  </div>
+                ))}
               </div>
             ))}
           </div>
