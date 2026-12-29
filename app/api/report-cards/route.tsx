@@ -1,4 +1,3 @@
-import { renderToBuffer } from "@react-pdf/renderer";
 import {
   getGradebook,
   getPrintCards,
@@ -12,7 +11,11 @@ import {
   combinePrintHtml,
   mergeDocument,
 } from "@/lib/documents/merge";
-import { ReportCardDocument, type ReportCardInput } from "@/lib/pdf/report-card";
+import {
+  renderReportCardsToBuffer,
+  ReportCardFitError,
+  type ReportCardInput,
+} from "@/lib/pdf/report-card";
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
@@ -104,7 +107,7 @@ export async function GET(request: Request) {
       return new Response("No students to print.", { status: 400 });
     }
 
-    const buffer = await renderToBuffer(<ReportCardDocument cards={cards} />);
+    const { buffer, totalMs, students } = await renderReportCardsToBuffer(cards);
     const first = cards[0];
     const who =
       cards.length === 1
@@ -114,13 +117,25 @@ export async function GET(request: Request) {
       /[^\w.-]+/g,
       "_",
     );
-    return new Response(new Uint8Array(buffer), {
+    return new Response(Buffer.from(buffer), {
       headers: {
         "Content-Type": "application/pdf",
         "Content-Disposition": `attachment; filename="${filename}"`,
+        "X-Report-Card-Students": String(students.length),
+        "X-Report-Card-Render-Ms": String(totalMs),
       },
     });
   } catch (error) {
+    if (error instanceof ReportCardFitError) {
+      return new Response(error.message, {
+        status: 422,
+        headers: {
+          "Content-Type": "text/plain; charset=utf-8",
+          "X-Report-Card-Fit-Student": error.studentName,
+          "X-Report-Card-Fit-Pages": String(error.pages),
+        },
+      });
+    }
     const message = error instanceof Error ? error.message : "Could not build the report card.";
     return new Response(message, { status: 400 });
   }
