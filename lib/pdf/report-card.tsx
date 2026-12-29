@@ -10,6 +10,7 @@ import {
   TITLE_PT,
 } from "@/lib/data/layout";
 import { shortTermLabel, structureFromTermCount } from "@/lib/data/terms";
+import { ensurePdfFonts, PDF_SANS } from "@/lib/pdf/fonts";
 import type {
   AttendanceRecord,
   CourseDetail,
@@ -25,6 +26,11 @@ import type {
 export const US_LETTER_HEIGHT = 792;
 /** Soft budget: content for one student must fit in at most two pages. */
 export const MAX_PAGES_PER_STUDENT = 2;
+/**
+ * Plus Jakarta Sans runs slightly taller/wider than Helvetica in @react-pdf,
+ * so height estimates are scaled up before fit tightening.
+ */
+export const PDF_SANS_HEIGHT_FACTOR = 1.24;
 
 export type ReportCardInput = {
   locale: Locale;
@@ -208,9 +214,10 @@ export function estimateContentHeight(card: ReportCardInput, profile: FitProfile
   if (headerCells > 0) h += profile.bodySize * 2 + profile.metaPad * 2 + 12;
   h += profile.bodySize + profile.headerGap; // term/year row
 
-  const rowH = profile.bodySize + profile.rowPad * 2 + 1;
-  const sectionH = profile.bodySize + profile.sectionPadY * 2 + 4;
-  const headerRowH = profile.bodySize + profile.rowPad * 2;
+  // Slightly taller rows than Helvetica: Plus Jakarta metrics + occasional wrap.
+  const rowH = profile.bodySize * 1.08 + profile.rowPad * 2 + 1;
+  const sectionH = profile.bodySize * 1.08 + profile.sectionPadY * 2 + 4;
+  const headerRowH = profile.bodySize * 1.08 + profile.rowPad * 2;
 
   if (profile.twoColumn) {
     const cols = 2;
@@ -223,19 +230,23 @@ export function estimateContentHeight(card: ReportCardInput, profile: FitProfile
     h += stats.markItemCount * rowH;
   }
 
-  // Comments: label + wrapped text (~62 chars/line at body size)
-  const charsPerLine = Math.max(40, Math.floor(70 * (10 / Math.max(7, profile.bodySize))));
-  h += stats.commentBlocks * (profile.bodySize + 4);
-  h += Math.ceil(stats.commentChars / charsPerLine) * (profile.bodySize * 1.35);
+  // Comments: label + wrapped text. Plus Jakarta Sans is slightly wider than
+  // Helvetica, so use a tighter chars/line budget than the Helvetica estimate.
+  const charsPerLine = Math.max(
+    34,
+    Math.floor(60 * (10 / Math.max(7, profile.bodySize))),
+  );
+  h += stats.commentBlocks * (profile.bodySize + 5);
+  h += Math.ceil(stats.commentChars / charsPerLine) * (profile.bodySize * 1.45);
 
   if (stats.hasAttendance) {
-    h += sectionH + rowH * 2 + 8;
+    h += sectionH + rowH * 2 + 10;
   }
 
-  h += profile.bodySize + 12; // legend
-  h += profile.signGap + profile.bodySize + 8; // signatures
-  h += 8; // breathing room
-  return h;
+  h += profile.bodySize + 14; // legend
+  h += profile.signGap + profile.bodySize + 10; // signatures
+  h += 12; // breathing room for page-break / wrap={false} blocks
+  return h * PDF_SANS_HEIGHT_FACTOR;
 }
 
 export function maxContentBudget(profile: FitProfile) {
@@ -331,6 +342,7 @@ export function computeFitProfile(card: ReportCardInput): FitProfile {
 }
 
 function buildStyles(layout: TemplateLayout, profile: FitProfile, termCount: number) {
+  ensurePdfFonts();
   const { colors } = layout;
   const muted = mixHex(colors.ink, colors.page, 0.42);
   const bandFg = isDarkHex(colors.band) ? "#ffffff" : colors.ink;
@@ -348,7 +360,8 @@ function buildStyles(layout: TemplateLayout, profile: FitProfile, termCount: num
         paddingBottom: profile.pagePadBottom,
         paddingHorizontal: profile.pagePadX,
         fontSize: profile.bodySize,
-        fontFamily: "Helvetica",
+        fontFamily: PDF_SANS,
+        fontWeight: 400,
         color: colors.ink,
         backgroundColor: colors.page,
       },
@@ -361,7 +374,8 @@ function buildStyles(layout: TemplateLayout, profile: FitProfile, termCount: num
       },
       title: {
         fontSize: profile.titleSize,
-        fontFamily: "Times-Bold",
+        fontFamily: PDF_SANS,
+        fontWeight: 700,
         marginBottom: 2,
         color: colors.ink,
       },
@@ -397,12 +411,14 @@ function buildStyles(layout: TemplateLayout, profile: FitProfile, termCount: num
       },
       metaValue: {
         fontSize: profile.bodySize,
-        fontFamily: "Helvetica-Bold",
+        fontFamily: PDF_SANS,
+        fontWeight: 700,
         color: colors.ink,
       },
       sectionTitle: {
         fontSize: profile.bodySize,
-        fontFamily: "Helvetica-Bold",
+        fontFamily: PDF_SANS,
+        fontWeight: 700,
         backgroundColor: colors.band,
         color: bandFg,
         paddingVertical: profile.sectionPadY,
@@ -441,13 +457,15 @@ function buildStyles(layout: TemplateLayout, profile: FitProfile, termCount: num
       termHead: {
         width: markColWidth,
         textAlign: "center",
-        fontFamily: "Helvetica-Bold",
+        fontFamily: PDF_SANS,
+        fontWeight: 700,
         fontSize: Math.max(6, profile.bodySize - 1),
       },
       itemMark: {
         width: markColWidth,
         textAlign: "center",
-        fontFamily: "Helvetica-Bold",
+        fontFamily: PDF_SANS,
+        fontWeight: 700,
         fontSize: profile.bodySize,
       },
       commentBlock: {
@@ -456,12 +474,14 @@ function buildStyles(layout: TemplateLayout, profile: FitProfile, termCount: num
       },
       commentLabel: {
         fontSize: profile.bodySize,
-        fontFamily: "Helvetica-Bold",
+        fontFamily: PDF_SANS,
+        fontWeight: 700,
         marginBottom: 2,
       },
       commentTerm: {
         fontSize: Math.max(6, profile.bodySize - 1),
-        fontFamily: "Helvetica-Bold",
+        fontFamily: PDF_SANS,
+        fontWeight: 700,
         color: muted,
         marginTop: 3,
       },
