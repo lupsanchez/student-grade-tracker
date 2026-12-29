@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { updateYearAction } from "@/lib/actions/mutations";
+import { ensureDistrictAccess, getSessionUser } from "@/lib/auth/session";
 import { getYear, listYearSiteCalendars } from "@/lib/data/repo";
 import { TERM_STRUCTURE_NAMES } from "@/lib/data/terms";
 import { formatDate } from "@/lib/format";
@@ -14,6 +15,8 @@ export default async function YearDetailPage({
 }: {
   params: Promise<{ yearId: string }>;
 }) {
+  const user = await getSessionUser();
+  ensureDistrictAccess(user);
   const { yearId } = await params;
   let data;
   let calendars;

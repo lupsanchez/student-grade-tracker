@@ -1,8 +1,14 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { canManageSite, getSessionUser } from "@/lib/auth/session";
+import {
+  canManageSite,
+  canViewSite,
+  getSessionUser,
+  homePath,
+} from "@/lib/auth/session";
 import { siteOverview } from "@/lib/data/repo";
 
 export default async function SiteHomePage({
@@ -12,8 +18,10 @@ export default async function SiteHomePage({
 }) {
   const { siteId } = await params;
   const user = await getSessionUser();
+  if (!user) redirect("/login");
+  if (!canViewSite(user, siteId)) redirect(homePath(user));
   const data = await siteOverview(siteId);
-  const isAdmin = Boolean(user && canManageSite(user, siteId));
+  const isAdmin = canManageSite(user, siteId);
 
   if (!isAdmin) {
     return (

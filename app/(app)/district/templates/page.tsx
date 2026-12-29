@@ -13,11 +13,14 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { createTemplateAction } from "@/lib/actions/mutations";
+import { ensureDistrictAccess, getSessionUser } from "@/lib/auth/session";
 import { listGradeLevels, listScales, listTemplates } from "@/lib/data/repo";
 import { TERM_STRUCTURE_NAMES } from "@/lib/data/terms";
 import { gradeLabel } from "@/lib/format";
 
 export default async function TemplatesPage() {
+  const user = await getSessionUser();
+  ensureDistrictAccess(user);
   const [templates, scales, levels] = await Promise.all([
     listTemplates(),
     listScales(),

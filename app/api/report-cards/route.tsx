@@ -31,6 +31,9 @@ export async function GET(request: Request) {
 
   try {
     const preview = await getGradebook(courseId, termId);
+    if (!preview.canPrint) {
+      return new Response("You cannot print this class.", { status: 403 });
+    }
     let document = await resolvePrintTemplate(courseId, printTemplateId);
     if (!printTemplateId && localeHint) {
       const docs = await listPrintDocuments(courseId);
@@ -74,10 +77,6 @@ export async function GET(request: Request) {
           "Content-Disposition": `inline; filename="${filename}"`,
         },
       });
-    }
-
-    if (!preview.canPrint) {
-      return new Response("You cannot print this class.", { status: 403 });
     }
 
     const { cards: printCards, terms } = await getPrintCards({

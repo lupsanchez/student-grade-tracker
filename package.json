@@ -7,7 +7,9 @@
     "build": "next build",
     "start": "next start --port 43147",
     "lint": "eslint",
-    "verify:report-card-pdf": "node --require ./scripts/patch-hyphenate-resolve.cjs --import tsx scripts/verify-report-card-pdf.ts"
+    "verify:report-card-pdf": "node --require ./scripts/patch-hyphenate-resolve.cjs --import tsx scripts/verify-report-card-pdf.ts",
+    "test:e2e": "playwright test",
+    "test:e2e:headed": "playwright test --headed"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",
@@ -29,6 +31,7 @@
     "zod": "^4.5.4"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",

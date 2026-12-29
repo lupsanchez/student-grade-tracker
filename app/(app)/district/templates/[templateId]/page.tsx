@@ -21,6 +21,7 @@ import {
   updateSectionAction,
   updateTemplateAction,
 } from "@/lib/actions/mutations";
+import { ensureDistrictAccess, getSessionUser } from "@/lib/auth/session";
 import {
   getTemplate,
   listGradeLevels,
@@ -35,6 +36,8 @@ export default async function TemplateDetailPage({
 }: {
   params: Promise<{ templateId: string }>;
 }) {
+  const user = await getSessionUser();
+  ensureDistrictAccess(user);
   const { templateId } = await params;
   let template;
   try {

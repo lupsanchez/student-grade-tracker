@@ -96,3 +96,15 @@ export function ensureSiteAdminAccess(user: SessionUser | null, siteId: string):
   }
   redirect(homePath(user));
 }
+
+/**
+ * Page-level guard for district office routes. Non–system-admins are sent to
+ * their school home (or login).
+ */
+export function ensureDistrictAccess(user: SessionUser | null): asserts user is SessionUser {
+  if (!user) {
+    redirect("/login");
+  }
+  if (canManageDistrict(user)) return;
+  redirect(homePath(user));
+}
