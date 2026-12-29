@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
-import { Button } from "@/components/ui/button";
+import { ReportCardPrintLink } from "@/components/report-card/print-link";
 import { canManageSite, getSessionUser } from "@/lib/auth/session";
 import { getGradebook, listPrintDocuments } from "@/lib/data/repo";
 import { hasHtmlTemplate, localeLabel } from "@/lib/data/template-doc";
@@ -64,16 +64,15 @@ export default async function SiteReportCardsPage({
       {book.canPrint ? (
         <div className="mb-6 flex flex-wrap gap-2">
           {documents.map((doc) => (
-            <Button
+            <ReportCardPrintLink
               key={doc.id}
-              nativeButton={false}
-              variant={doc.id === book.course.templateId ? "default" : "outline"}
-              render={<a href={href(doc.id)} target="_blank" />}
+              href={href(doc.id)}
+              variant={doc.id === book.course.templateId ? "button" : "button-outline"}
             >
               {hasHtmlTemplate(doc.html)
                 ? `Print class (${localeLabel(doc.locale)})`
                 : `Download class (${localeLabel(doc.locale)} PDF)`}
-            </Button>
+            </ReportCardPrintLink>
           ))}
         </div>
       ) : (
@@ -104,16 +103,15 @@ export default async function SiteReportCardsPage({
                 {book.canPrint ? (
                   <div className="flex flex-wrap gap-2">
                     {documents.map((doc) => (
-                      <a
+                      <ReportCardPrintLink
                         key={doc.id}
                         href={href(doc.id, enrollment.studentId)}
-                        target="_blank"
-                        className="text-sm text-primary hover:underline"
+                        variant="link"
                       >
                         {hasHtmlTemplate(doc.html)
                           ? localeLabel(doc.locale)
                           : `${localeLabel(doc.locale)} PDF`}
-                      </a>
+                      </ReportCardPrintLink>
                     ))}
                   </div>
                 ) : null}
