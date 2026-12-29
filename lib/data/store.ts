@@ -12,6 +12,7 @@ import {
   ensureSpecialistGrading,
 } from "@/lib/documents/kindergarten";
 import { normalizePrintCode } from "@/lib/documents/print-code";
+import { IDS } from "@/lib/ids";
 import type { ReportCardTemplate, StoreState } from "@/lib/types";
 
 const DATA_DIR = path.join(process.cwd(), ".data");
@@ -77,6 +78,32 @@ export function snapshot(): StoreState {
   return clone(loadState());
 }
 
+/** Refresh local demo branding without wiping grades already entered. */
+function migrateDemoBranding(state: StoreState) {
+  const maple = state.sites.find((s) => s.id === IDS.siteMaple);
+  if (maple) {
+    maple.name = "Live Demo School";
+    maple.address = "1400 Maple Avenue, Demo City";
+  }
+  const cedar = state.sites.find((s) => s.id === IDS.siteCedar);
+  if (cedar) {
+    cedar.name = "Demo Academy";
+    cedar.address = "88 Ridge Road, Demo City";
+  }
+
+  const emails: Record<string, string> = {
+    [IDS.userElena]: "elena.voss@livedemo.school",
+    [IDS.userMarco]: "marco.santos@livedemo.school",
+    [IDS.userPriya]: "priya.shah@livedemo.school",
+    [IDS.userLena]: "lena.cho@demo.academy",
+    [IDS.userJordan]: "jordan.lee@livedemo.school",
+  };
+  for (const profile of state.profiles) {
+    const next = emails[profile.id];
+    if (next) profile.email = next;
+  }
+}
+
 function migrateState(state: StoreState): StoreState {
   if (!state.attendance) state.attendance = [];
   for (const template of state.templates) {
@@ -102,6 +129,7 @@ function migrateState(state: StoreState): StoreState {
   ensureKindergartenScales(state);
   ensureSpecialistGrading(state);
   ensureSiteOwnedTerms(state);
+  migrateDemoBranding(state);
   return state;
 }
 

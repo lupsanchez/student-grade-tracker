@@ -4,12 +4,12 @@ MPL,20260011,Diego,Morales,Diego,3,es
 `;
 
 export const SAMPLE_STAFF = `site_code,full_name,email,role
-MPL,Jordan Lee,jordan.lee@maple.northside.edu,teacher
-MPL,Sam Ortiz,sam.ortiz@maple.northside.edu,site_admin
+MPL,Jordan Lee,jordan.lee@livedemo.school,teacher
+MPL,Sam Ortiz,sam.ortiz@livedemo.school,site_admin
 `;
 
 export const SAMPLE_COURSES = `site_code,year,grade,name,teacher_email
-MPL,2026–27,3,Grade 3 Homeroom — Lee,jordan.lee@maple.northside.edu
+MPL,2026–27,3,Grade 3 Homeroom — Lee,jordan.lee@livedemo.school
 `;
 
 export const SAMPLE_ATTENDANCE = `site_code,student_number,year,term,absences,tardies

@@ -193,7 +193,7 @@ function buildCourse(template: TemplateDetail): CourseDetail {
     name: "Grade 3 Homeroom — Verify",
     site: {
       id: "site-1",
-      name: "Maple Elementary",
+      name: "Live Demo School",
       code: "MPL",
       address: "1 Maple St",
       createdAt: "2026-01-01",

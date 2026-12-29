@@ -1,27 +1,27 @@
 export const DEMO_ACCOUNTS = [
   {
-    email: "elena.voss@northside.edu",
+    email: "elena.voss@livedemo.school",
     name: "Elena Voss",
     role: "System admin · district office",
   },
   {
-    email: "marco.santos@maple.northside.edu",
+    email: "marco.santos@livedemo.school",
     name: "Marco Santos",
-    role: "Site admin · Maple Elementary",
+    role: "Site admin · Live Demo School",
   },
   {
-    email: "priya.shah@maple.northside.edu",
+    email: "priya.shah@livedemo.school",
     name: "Priya Shah",
-    role: "Homeroom teacher · Kindergarten and Grade 3, Maple",
+    role: "Homeroom teacher · Kindergarten and Grade 3, Live Demo School",
   },
   {
-    email: "jordan.lee@maple.northside.edu",
+    email: "jordan.lee@livedemo.school",
     name: "Jordan Lee",
-    role: "Specialist teacher · PE, art, and specials, Maple",
+    role: "Specialist teacher · PE, art, and specials, Live Demo School",
   },
   {
-    email: "lena.cho@cedar.northside.edu",
+    email: "lena.cho@demo.academy",
     name: "Lena Cho",
-    role: "Site admin · Cedar Ridge K–8",
+    role: "Site admin · Demo Academy",
   },
 ] as const;

@@ -110,7 +110,7 @@ export class ReportCardFitError extends Error {
 
 const copy = {
   en: {
-    district: "Northside Unified School District",
+    district: "Student Report Cards",
     student: "Student",
     grade: "Grade",
     school: "School",
@@ -126,7 +126,7 @@ const copy = {
     page: "Page",
   },
   es: {
-    district: "Distrito Escolar Unificado de Northside",
+    district: "Student Report Cards",
     student: "Estudiante",
     grade: "Grado",
     school: "Escuela",
@@ -1011,7 +1011,9 @@ function ReportCardPage({
 
   return (
     <Page size="LETTER" style={styles.page} wrap>
-      <Text style={styles.kicker}>{t(locale, "district")}</Text>
+      <Text style={styles.kicker}>
+        {course.site.name?.trim() || t(locale, "district")}
+      </Text>
       <Text style={styles.title}>{layoutTitle(layout, locale)}</Text>
       <View style={styles.titleRule} />
       <Text style={styles.subtitle}>{course.template.name}</Text>

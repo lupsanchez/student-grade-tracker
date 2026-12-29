@@ -22,7 +22,7 @@ const SAMPLE = {
   student: "Sofia Alvarez",
   id: "20260001",
   grade: "Grade 3",
-  school: "Maple Elementary",
+  school: "Live Demo School",
   year: "2026–27",
   course: "Grade 3 Homeroom — Shah",
   comment: "Building reading stamina in small group.",
@@ -141,14 +141,14 @@ export function ReportCardPreview({ template }: { template: TemplateDetail }) {
             id="style-footer-en"
             label="Footer (English)"
             value={layout.copy.footerEn}
-            placeholder="Generated from the Northside gradebook"
+            placeholder="Generated from Student Report Cards"
             onChange={(footerEn) => patch({ copy: { footerEn } })}
           />
           <CopyField
             id="style-footer-es"
             label="Footer (Spanish)"
             value={layout.copy.footerEs}
-            placeholder="Generado desde el libro de calificaciones de Northside"
+            placeholder="Generado desde Student Report Cards"
             onChange={(footerEs) => patch({ copy: { footerEs } })}
           />
         </fieldset>
@@ -344,7 +344,7 @@ export function ReportCardPreview({ template }: { template: TemplateDetail }) {
           className="text-[10px] tracking-[0.14em] uppercase"
           style={{ color: muted }}
         >
-          {locale === "es" ? "Distrito Escolar Unificado de Northside" : "Northside Unified School District"}
+          {SAMPLE.school}
         </p>
         <h3
           data-testid="style-preview-title"

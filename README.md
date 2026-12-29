@@ -1,4 +1,4 @@
-# Northside Unified — student information
+# Student Report Cards
 
 A district student information system: the **district office** owns the school year, grade scales, and bilingual report-card templates. Each **school site** sets its own terms for that year, enrolls students, opens courses from those templates, and keeps a spreadsheet gradebook (students as rows, report-card items as columns). Teachers print English or Spanish cards from those marks — either a built-in PDF or a PowerSchool-style HTML document.
 
@@ -45,17 +45,17 @@ Best for: exploring features, UI development, quick testing
 ENABLE_DEMO_MODE=true
 ```
 
-This uses a local file store (`.data/store.json`) with seeded Northside Unified demo data. Demo mode is **automatically blocked in production**.
+This uses a local file store (`.data/store.json`) with seeded **Live Demo School** data (fictional people and schools). Demo mode is **automatically blocked in production**.
 
 **Demo logins** (when `ENABLE_DEMO_MODE=true`):
 
 | Email | Password | Role |
 | --- | --- | --- |
-| `elena.voss@northside.edu` | `demo` | System admin |
-| `marco.santos@maple.northside.edu` | `demo` | Site admin, Maple Elementary |
-| `priya.shah@maple.northside.edu` | `demo` | Homeroom teacher, Kindergarten and Grade 3, Maple |
-| `jordan.lee@maple.northside.edu` | `demo` | Specialist teacher (PE, art, specials), Maple |
-| `lena.cho@cedar.northside.edu` | `demo` | Site admin, Cedar Ridge K–8 |
+| `elena.voss@livedemo.school` | `demo` | System admin |
+| `marco.santos@livedemo.school` | `demo` | Site admin, Live Demo School |
+| `priya.shah@livedemo.school` | `demo` | Homeroom teacher, Kindergarten and Grade 3, Live Demo School |
+| `jordan.lee@livedemo.school` | `demo` | Specialist teacher (PE, art, specials), Live Demo School |
+| `lena.cho@demo.academy` | `demo` | Site admin, Demo Academy |
 
 #### Option 2: Supabase mode (production backend)
 

@@ -19,8 +19,8 @@ insert into public.grade_levels (id, code, name_en, name_es, sort_order) values
 on conflict (id) do nothing;
 
 insert into public.sites (id, name, code, address) values
-  ('11111111-1111-4111-8111-111111111111', 'Maple Elementary', 'MPL', '1400 Maple Avenue, Northside'),
-  ('11111111-1111-4111-8111-111111111112', 'Cedar Ridge K–8', 'CDR', '88 Ridge Road, Northside')
+  ('11111111-1111-4111-8111-111111111111', 'Live Demo School', 'MPL', '1400 Maple Avenue, Demo City'),
+  ('11111111-1111-4111-8111-111111111112', 'Demo Academy', 'CDR', '88 Ridge Road, Demo City')
 on conflict (id) do nothing;
 
 insert into public.academic_years (id, name, start_date, end_date, term_structure) values
