@@ -1,13 +1,12 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
-import { getSessionUser } from "@/lib/auth/session";
+import { ensureDistrictAccess, getSessionUser } from "@/lib/auth/session";
 import { listDistrictCourses } from "@/lib/data/repo";
 
 export default async function DistrictReportsPage() {
   const user = await getSessionUser();
-  if (!user?.isSystemAdmin) redirect("/");
+  ensureDistrictAccess(user);
   const courses = await listDistrictCourses();
   const grouped = new Map<string, typeof courses>();
   for (const course of courses) {

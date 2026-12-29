@@ -1,12 +1,11 @@
-import { redirect } from "next/navigation";
 import { CsvImportDialog } from "@/components/csv-import-dialog";
 import { PageHeader } from "@/components/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { getSessionUser } from "@/lib/auth/session";
+import { ensureDistrictAccess, getSessionUser } from "@/lib/auth/session";
 
 export default async function DistrictImportPage() {
   const user = await getSessionUser();
-  if (!user?.isSystemAdmin) redirect("/");
+  ensureDistrictAccess(user);
   return (
     <div>
       <PageHeader

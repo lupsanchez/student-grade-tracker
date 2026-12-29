@@ -1,17 +1,13 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { getSessionUser } from "@/lib/auth/session";
+import { ensureDistrictAccess, getSessionUser } from "@/lib/auth/session";
 import { districtOverview } from "@/lib/data/repo";
 
 export default async function DistrictHomePage() {
   const user = await getSessionUser();
-  if (!user?.isSystemAdmin) {
-    const site = user?.memberships[0]?.siteId;
-    redirect(site ? `/sites/${site}` : "/login");
-  }
+  ensureDistrictAccess(user);
   const data = await districtOverview();
 
   return (

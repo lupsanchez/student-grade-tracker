@@ -19,10 +19,13 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { createSiteAction } from "@/lib/actions/mutations";
+import { ensureDistrictAccess, getSessionUser } from "@/lib/auth/session";
 import { listSites } from "@/lib/data/repo";
 import Link from "next/link";
 
 export default async function DistrictSitesPage() {
+  const user = await getSessionUser();
+  ensureDistrictAccess(user);
   const sites = await listSites();
 
   return (

@@ -11,6 +11,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { createScaleAction, updateScaleAction } from "@/lib/actions/mutations";
+import { ensureDistrictAccess, getSessionUser } from "@/lib/auth/session";
 import { listScales } from "@/lib/data/repo";
 import { cn } from "@/lib/utils";
 
@@ -19,6 +20,8 @@ export default async function ScalesPage({
 }: {
   searchParams: Promise<{ scale?: string }>;
 }) {
+  const user = await getSessionUser();
+  ensureDistrictAccess(user);
   const { scale: selectedId } = await searchParams;
   const scales = await listScales();
   const selected = scales.find((scale) => scale.id === selectedId) ?? null;

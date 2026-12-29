@@ -68,7 +68,14 @@ export function canPrintCourse(
   state: StoreState,
   courseId: string,
 ) {
-  if (canEditCourse(user, state, courseId)) return true;
+  if (user.isSystemAdmin) return true;
+  const course = state.courses.find((c) => c.id === courseId);
+  if (!course) return false;
+  const isSiteAdmin = user.memberships.some(
+    (m) => m.siteId === course.siteId && m.role === "site_admin",
+  );
+  if (isSiteAdmin) return true;
+  // Teachers need an explicit canPrint grant (grading alone is not enough).
   return state.courseTeachers.some(
     (t) => t.courseId === courseId && t.profileId === user.id && t.canPrint,
   );

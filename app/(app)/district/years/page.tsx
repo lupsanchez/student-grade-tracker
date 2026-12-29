@@ -20,10 +20,13 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { createYearAction } from "@/lib/actions/mutations";
+import { ensureDistrictAccess, getSessionUser } from "@/lib/auth/session";
 import { listYears } from "@/lib/data/repo";
 import { formatDate } from "@/lib/format";
 
 export default async function YearsPage() {
+  const user = await getSessionUser();
+  ensureDistrictAccess(user);
   const years = await listYears();
 
   return (
