@@ -180,7 +180,7 @@ export function sampleMergeValues(template?: TemplateDetail): Record<string, str
     STUDENT_NAME: locale === "es" ? "Sofía Álvarez" : "Sofia Alvarez",
     STUDENT_ID: "20260001",
     GRADE: locale === "es" ? "Kinder" : "Kindergarten",
-    SCHOOL: "Maple Elementary",
+    SCHOOL: "Live Demo School",
     YEAR: "2026–27",
     TEACHER_NAME: "Priya Shah",
     TEACHER_SIGNATURE: "Priya Shah",

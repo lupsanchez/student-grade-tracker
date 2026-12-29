@@ -7,8 +7,8 @@ export const DEFAULT_DEMO_ADMIN_EMAIL = "demo@studentreportcards.com";
 export const DEFAULT_DEMO_TEACHER_EMAIL = "teacher@demo.academy";
 
 /** Local file-store accounts used when Supabase is not configured. */
-export const LOCAL_DEMO_ADMIN_EMAIL = "elena.voss@northside.edu";
-export const LOCAL_DEMO_TEACHER_EMAIL = "priya.shah@maple.northside.edu";
+export const LOCAL_DEMO_ADMIN_EMAIL = "elena.voss@livedemo.school";
+export const LOCAL_DEMO_TEACHER_EMAIL = "priya.shah@livedemo.school";
 export const LOCAL_DEMO_PASSWORD = "demo";
 
 export function getLiveDemoAdminEmail() {

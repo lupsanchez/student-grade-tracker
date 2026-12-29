@@ -343,14 +343,17 @@ export function ensureSpecialistGrading(state: StoreState) {
     }
   }
 
-  if (!state.profiles.some((p) => p.id === IDS.userJordan)) {
+  const jordan = state.profiles.find((p) => p.id === IDS.userJordan);
+  if (!jordan) {
     state.profiles.push({
       id: IDS.userJordan,
-      email: "jordan.lee@maple.northside.edu",
+      email: "jordan.lee@livedemo.school",
       fullName: "Jordan Lee",
       isSystemAdmin: false,
       password: "demo",
     });
+  } else {
+    jordan.email = "jordan.lee@livedemo.school";
   }
   if (
     !state.memberships.some(

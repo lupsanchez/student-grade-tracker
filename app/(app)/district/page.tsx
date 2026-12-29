@@ -18,7 +18,7 @@ export default async function DistrictHomePage() {
     <div>
       <PageHeader
         eyebrow="District office"
-        title="Northside Unified"
+        title="Student Report Cards"
         description="Set the school year and report-card templates here. Schools implement them: courses, enrollment, and marks."
         actions={
           <Button render={<Link href="/district/templates" />}>

@@ -1,4 +1,4 @@
--- Northside SIS schema + RLS
+-- Student Report Cards schema + RLS
 create extension if not exists "pgcrypto";
 
 create type public.term_structure as enum ('semester', 'trimester', 'quarter');

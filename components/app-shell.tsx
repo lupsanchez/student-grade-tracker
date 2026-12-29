@@ -279,21 +279,23 @@ function SidebarBody({
       ? siteAdminNav(currentSite.id)
       : siteTeacherNav(currentSite.id)
     : [];
+  const brandName = currentSite?.name?.trim() || "Student Report Cards";
+  const brandInitial = brandName.charAt(0).toUpperCase() || "S";
 
   return (
     <div className="flex h-full flex-col">
       <div className={cn("border-b border-sidebar-border", collapsed ? "px-2 py-3" : "px-4 py-4")}>
-        <Link href={homeHref} className="block" title="Northside Unified">
+        <Link href={homeHref} className="block" title={brandName}>
           {collapsed ? (
             <span className="flex size-9 items-center justify-center rounded-lg bg-sidebar-accent font-heading text-sm text-sidebar-accent-foreground">
-              N
+              {brandInitial}
             </span>
           ) : (
             <>
               <p className="font-heading text-lg leading-tight text-sidebar-foreground">
-                Northside Unified
+                {brandName}
               </p>
-              <p className="mt-0.5 text-xs text-sidebar-foreground/60">Student information</p>
+              <p className="mt-0.5 text-xs text-sidebar-foreground/60">Student Report Cards</p>
             </>
           )}
         </Link>

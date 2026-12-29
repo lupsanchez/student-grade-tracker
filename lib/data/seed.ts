@@ -54,16 +54,16 @@ export const GRADE_LEVELS: GradeLevel[] = [
 const SITES: Site[] = [
   {
     id: IDS.siteMaple,
-    name: "Maple Elementary",
+    name: "Live Demo School",
     code: "MPL",
-    address: "1400 Maple Avenue, Northside",
+    address: "1400 Maple Avenue, Demo City",
     createdAt: "2026-07-01T12:00:00.000Z",
   },
   {
     id: IDS.siteCedar,
-    name: "Cedar Ridge K–8",
+    name: "Demo Academy",
     code: "CDR",
-    address: "88 Ridge Road, Northside",
+    address: "88 Ridge Road, Demo City",
     createdAt: "2026-07-01T12:00:00.000Z",
   },
 ];
@@ -71,35 +71,35 @@ const SITES: Site[] = [
 const PROFILES: Profile[] = [
   {
     id: IDS.userElena,
-    email: "elena.voss@northside.edu",
+    email: "elena.voss@livedemo.school",
     fullName: "Elena Voss",
     isSystemAdmin: true,
     password: "demo",
   },
   {
     id: IDS.userMarco,
-    email: "marco.santos@maple.northside.edu",
+    email: "marco.santos@livedemo.school",
     fullName: "Marco Santos",
     isSystemAdmin: false,
     password: "demo",
   },
   {
     id: IDS.userPriya,
-    email: "priya.shah@maple.northside.edu",
+    email: "priya.shah@livedemo.school",
     fullName: "Priya Shah",
     isSystemAdmin: false,
     password: "demo",
   },
   {
     id: IDS.userLena,
-    email: "lena.cho@cedar.northside.edu",
+    email: "lena.cho@demo.academy",
     fullName: "Lena Cho",
     isSystemAdmin: false,
     password: "demo",
   },
   {
     id: IDS.userJordan,
-    email: "jordan.lee@maple.northside.edu",
+    email: "jordan.lee@livedemo.school",
     fullName: "Jordan Lee",
     isSystemAdmin: false,
     password: "demo",

@@ -102,8 +102,8 @@ export function layoutFooter(layout: TemplateLayout, locale: Locale): string {
   return (
     custom ||
     (locale === "es"
-      ? "Generado desde el libro de calificaciones de Northside"
-      : "Generated from the Northside gradebook")
+      ? "Generado desde Student Report Cards"
+      : "Generated from Student Report Cards")
   );
 }
 
